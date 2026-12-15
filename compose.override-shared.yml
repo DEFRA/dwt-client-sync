@@ -12,8 +12,12 @@ services:
     volumes:
       - ${PWD}/src:/home/node/src:Z
       - ${PWD}/package.json:/home/node/package.json:Z
+    # The debugger has no authentication, so it listens on every address inside
+    # the container (for Docker to forward to) but is only published on this
+    # machine's loopback, not to the network
+    command: ['node', '--watch', '--inspect=0.0.0.0:9229', './src']
     ports:
-      - '9229:9229'
+      - '127.0.0.1:9229:9229'
     environment:
-      NODE_OPTIONS: '--inspect=0.0.0.0:9229'
+      AWS_EMF_ENVIRONMENT: Local
       LOG_LEVEL: debug
