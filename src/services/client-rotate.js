@@ -21,7 +21,7 @@ const logger = createLogger()
  * Throws a CdpError if CDP's rotate request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
- * @returns {Promise<{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient: undefined, otherClientsRotated: number }>}
+ * @returns {Promise<{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient: null, otherClientsRotated: number }>}
  * The RotateOutcome, the client with its new secret when it was rotated, and
  * how many other clients with its name CDP rotated
  */
@@ -56,7 +56,7 @@ async function rotateSecret(tenantServiceName, client) {
   logger.error(`Rotating client ${clientId}: ${result.outcome}`)
   return {
     outcome: result.outcome,
-    rotatedClient: undefined,
+    rotatedClient: null,
     otherClientsRotated
   }
 }
