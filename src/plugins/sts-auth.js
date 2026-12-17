@@ -38,6 +38,8 @@ function callerOf(subject) {
   // Another AWS account's role could share a service's name. Spaces are
   // trimmed, as convict doesn't when it splits STS_ALLOWED_CALLERS
   if (
+    typeof account !== 'string' ||
+    typeof awsAccount !== 'string' ||
     account !== awsAccount ||
     !allowedCallers.some((caller) => caller.trim() === service)
   ) {
