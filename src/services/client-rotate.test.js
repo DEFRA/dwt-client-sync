@@ -59,7 +59,7 @@ describe('rotateSecret', () => {
 
     expect(result).toStrictEqual({
       outcome: RotateOutcome.NOT_IN_CDP,
-      rotatedClient: undefined
+      rotatedClient: null
     })
     expect(mockLogger.error).toHaveBeenCalledWith(
       `Rotating client ${clientId}: not in CDP`
