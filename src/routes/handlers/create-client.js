@@ -21,14 +21,119 @@ import {
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
 
+/**
+ * @typedef {import('#/common/helpers/cognito-client.js').CognitoClient} CognitoClient
+ * @typedef {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom} HandlerResponse
+ */
+
 const logger = createLogger()
+
+/**
+ * Asks CDP to create the client, turning a CDP refusal or unknown outcome
+ * into the 502 to return.
+ * @param {string} tenantServiceName - The service it's a client of
+ * @param {string} clientName - The new client's name
+ * @returns {Promise<{ clients: CognitoClient[] | undefined } | { error: HandlerResponse }>}
+ * The clients CDP created, or the 502 to return
+ */
+async function createInCdp(tenantServiceName, clientName) {
+  try {
+    return {
+      clients: await createCognitoCredential(tenantServiceName, clientName)
+    }
+  } catch (err) {
+    if (err instanceof CdpError) {
+      return {
+        error: cdpFailed(
+          err,
+          CREATE_OUTCOME_UNKNOWN_MESSAGE,
+          'CDP refused the create request, so no client was created'
+        )
+      }
+    }
+    throw err
+  }
+}
+
+/**
+ * Picks the new client out of CDP's response, or the response to return when
+ * CDP's reply can't be trusted.
+ * @param {CognitoClient[] | undefined} createdClients - CDP's response
+ * @param {string} clientName - The name that was created
+ * @returns {{ client: CognitoClient } | { error: HandlerResponse }} The new
+ * client, or why its credentials can't be returned
+ */
+function clientFromResponse(createdClients, clientName) {
+  // A success response we can't read: CDP may still have created it
+  if (!Array.isArray(createdClients)) {
+    logger.error("CDP's create response has no client details")
+    return { error: badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown') }
+  }
+
+  // CDP skips names that already exist, so nothing was created
+  if (createdClients.length === 0) {
+    return { error: clientNameTaken(clientName) }
+  }
+
+  const client = createdClients.find(
+    (createdClient) => createdClient.clientName === clientName
+  )
+
+  if (!client?.clientId) {
+    logger.error("CDP's create response doesn't include the client")
+    return { error: badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown') }
+  }
+
+  return { client }
+}
+
+/**
+ * Saves the created client with its secret metadata, if CDP returns it. A
+ * failure to fetch the metadata still saves the client without its secrets,
+ * for the next sync to fill in. Saving failures are only logged, as the
+ * secret must still be returned.
+ * @param {import('mongodb').Db} db - The service's database
+ * @param {string} tenantServiceName - The service it's a client of
+ * @param {CognitoClient} createdClient - The client CDP created
+ * @returns {Promise<void>}
+ */
+async function saveCreatedClient(db, tenantServiceName, createdClient) {
+  let secrets
+
+  try {
+    // Fetch secret metadata that isn't initially returned
+    const cognitoClient = await getCognitoCredential(
+      tenantServiceName,
+      createdClient.clientId
+    )
+    if (!cognitoClient) {
+      throw new Error('Cognito client not found')
+    }
+    secrets = cognitoClient.secrets
+  } catch (err) {
+    logger.error(
+      `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+    )
+  }
+
+  try {
+    await saveClient(
+      db,
+      toClientRecord({ ...createdClient, secrets }, tenantServiceName)
+    )
+  } catch (err) {
+    logger.error(
+      `Saving created client failed: ${err instanceof Error ? err.message : String(err)}`
+    )
+  }
+}
 
 /**
  * POST /clients/{tenantServiceName}: asks CDP to create a client with the
  * name, and returns its credentials, which are only available now
  * @param {import('@hapi/hapi').Request} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
- * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} The new credentials, or why there are none
+ * @returns {Promise<HandlerResponse>} The new credentials, or why there are none
  */
 export async function createClientHandler(request, h) {
   try {
@@ -36,99 +141,37 @@ export async function createClientHandler(request, h) {
     const { tenantServiceName } = /** @type {{ tenantServiceName: string }} */ (
       request.params
     )
-    const payload = /** @type {{ clientName: string }} */ (request.payload)
+    const { clientName } = /** @type {{ clientName: string }} */ (
+      request.payload
+    )
     // Names are unique ignoring case. CDP still skips an existing name
     const existingClients = await listClients(tenantServiceName)
 
-    if (isNameTaken(existingClients, payload.clientName)) {
-      return clientNameTaken(payload.clientName)
+    if (isNameTaken(existingClients, clientName)) {
+      return clientNameTaken(clientName)
     }
 
-    // Send creation request to cognito
-    let createdClients
-    try {
-      createdClients = await createCognitoCredential(
-        tenantServiceName,
-        payload.clientName
-      )
-    } catch (err) {
-      if (err instanceof CdpError) {
-        return cdpFailed(
-          err,
-          CREATE_OUTCOME_UNKNOWN_MESSAGE,
-          'CDP refused the create request, so no client was created'
-        )
-      }
-      throw err
+    const created = await createInCdp(tenantServiceName, clientName)
+    if ('error' in created) {
+      return created.error
     }
 
-    // A success response we can't read: CDP may still have created it
-    if (!Array.isArray(createdClients)) {
-      logger.error("CDP's create response has no client details")
-      return badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown')
+    const createdClient = clientFromResponse(created.clients, clientName)
+    if ('error' in createdClient) {
+      return createdClient.error
     }
 
-    // CDP skips names that already exist, so nothing was created
-    if (createdClients.length === 0) {
-      return clientNameTaken(payload.clientName)
-    }
+    await saveCreatedClient(db, tenantServiceName, createdClient.client)
 
-    const createdClient = createdClients.find(
-      (client) => client.clientName === payload.clientName
-    )
-
-    if (!createdClient?.clientId) {
-      logger.error("CDP's create response doesn't include the client")
-      return badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown')
-    }
-
-    /**
-     * @param {{ id: string, createdAt: string }[]} [secrets] - The client's
-     * secret metadata
-     * @returns {Promise<void>}
-     */
-    const trySaveCreatedClient = async (secrets) => {
-      try {
-        await saveClient(
-          db,
-          toClientRecord({ ...createdClient, secrets }, tenantServiceName)
-        )
-      } catch (err) {
-        logger.error(
-          `Saving created client failed: ${err instanceof Error ? err.message : String(err)}`
-        )
-      }
-    }
-
-    try {
-      // Fetch secret metadata that isn't initially returned
-      const cognitoClient = await getCognitoCredential(
-        tenantServiceName,
-        createdClient.clientId
-      )
-      if (!cognitoClient) {
-        throw new Error('Cognito client not found')
-      }
-      await trySaveCreatedClient(cognitoClient.secrets)
-    } catch (err) {
-      logger.error(
-        `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
-      )
-      // If secret metadata can't be fetched
-      // Save client to database without secret metadata
-      // Will be repopulated next sync.
-      await trySaveCreatedClient()
-    }
-
-    if (!createdClient.clientSecret) {
+    if (!createdClient.client.clientSecret) {
       logger.error("CDP's create response has no secret for the client")
       return badGateway(CREATE_NO_SECRET_MESSAGE, 'success', {
-        clientId: createdClient.clientId
+        clientId: createdClient.client.clientId
       })
     }
 
     // Only time the secret is available, so it must be returned
-    return h.response(toClientCredentialsResponse(createdClient))
+    return h.response(toClientCredentialsResponse(createdClient.client))
   } catch (err) {
     logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
