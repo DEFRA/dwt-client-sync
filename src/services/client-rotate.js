@@ -21,7 +21,7 @@ const logger = createLogger()
  * Throws a CdpError if CDP's rotate request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
- * @returns {Promise<{ outcome: RotateOutcomeValue, rotatedClient?: CognitoClient, otherClientsRotated: number }>}
+ * @returns {Promise<{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient: undefined, otherClientsRotated: number }>}
  * The RotateOutcome, the client with its new secret when it was rotated, and
  * how many other clients with its name CDP rotated
  */
@@ -33,10 +33,8 @@ async function rotateSecret(tenantServiceName, client) {
     client.clientName
   )
 
-  const { outcome, rotatedClient, otherClientsRotated } = rotateResult(
-    rotatedClients,
-    clientId
-  )
+  const result = rotateResult(rotatedClients, clientId)
+  const { otherClientsRotated } = result
 
   if (otherClientsRotated > 0) {
     logger.warn(
@@ -44,15 +42,23 @@ async function rotateSecret(tenantServiceName, client) {
     )
   }
 
-  if (outcome === RotateOutcome.ROTATED) {
+  if (result.outcome === RotateOutcome.ROTATED) {
     logger.info(
       `Rotated client secret for client ${clientId} of ${tenantServiceName}`
     )
-  } else {
-    logger.error(`Rotating client ${clientId}: ${outcome}`)
+    return {
+      outcome: result.outcome,
+      rotatedClient: result.rotatedClient,
+      otherClientsRotated
+    }
   }
 
-  return { outcome, rotatedClient, otherClientsRotated }
+  logger.error(`Rotating client ${clientId}: ${result.outcome}`)
+  return {
+    outcome: result.outcome,
+    rotatedClient: undefined,
+    otherClientsRotated
+  }
 }
 
 /**
@@ -68,12 +74,18 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
   let secrets
 
   try {
-    ;({ secrets } = await getCognitoCredential(
+    const cognitoClient = await getCognitoCredential(
       tenantServiceName,
       rotatedClient.clientId
-    ))
+    )
+    if (!cognitoClient) {
+      throw new Error('Cognito client not found')
+    }
+    ;({ secrets } = cognitoClient)
   } catch (err) {
-    logger.error(`Failed to fetch credential metadata: ${err.message}`)
+    logger.error(
+      `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+    )
     return undefined
   }
 
@@ -83,7 +95,9 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
       toClientRecord({ ...rotatedClient, secrets }, tenantServiceName)
     )
   } catch (err) {
-    logger.error(`Saving rotated client failed: ${err.message}`)
+    logger.error(
+      `Saving rotated client failed: ${err instanceof Error ? err.message : String(err)}`
+    )
   }
 
   return secrets

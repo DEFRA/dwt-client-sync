@@ -57,6 +57,10 @@ function callerOf(subject) {
 async function verifyToken(token, jwks) {
   const { audience, issuer } = config.get('stsAuth')
 
+  if (!audience || !issuer) {
+    throw new Error('STS auth is not configured')
+  }
+
   try {
     const { payload } = await jwtVerify(token, jwks, {
       audience,
@@ -67,8 +71,12 @@ async function verifyToken(token, jwks) {
   } catch (err) {
     // A failure to fetch the keys, as through the proxy, looks like a bad
     // token to the caller, so the reason is logged. Never the token itself
+    const error = err instanceof Error ? err : new Error(String(err))
+    const code =
+      'code' in error && typeof error.code === 'string' ? error.code : undefined
+    const cause = error.cause instanceof Error ? error.cause.message : undefined
     logger.warn(
-      `Rejected an STS token: ${[err.code, err.message, err.cause?.message].filter(Boolean).join(': ')}`
+      `Rejected an STS token: ${[code, error.message, cause].filter(Boolean).join(': ')}`
     )
     throw Boom.unauthorized('Invalid token', 'Bearer')
   }
@@ -87,7 +95,10 @@ function stsScheme(jwks) {
       const authorization = request.headers.authorization
 
       // No message, so Hapi tries the next strategy
-      if (!authorization?.startsWith('Bearer ')) {
+      if (
+        typeof authorization !== 'string' ||
+        !authorization.startsWith('Bearer ')
+      ) {
         throw Boom.unauthorized(null, 'Bearer')
       }
 
@@ -121,9 +132,14 @@ export const stsAuth = {
         return
       }
 
-      const jwks =
-        options.jwks ??
-        createRemoteJWKSet(new URL(config.get('stsAuth.jwksUri')))
+      let jwks = options.jwks
+      if (!jwks) {
+        const jwksUri = config.get('stsAuth.jwksUri')
+        if (!jwksUri) {
+          throw new Error('STS auth is not configured')
+        }
+        jwks = createRemoteJWKSet(new URL(jwksUri))
+      }
 
       server.auth.scheme(stsStrategy, stsScheme(jwks))
       server.auth.strategy(stsStrategy, stsStrategy)

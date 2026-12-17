@@ -42,6 +42,11 @@ const requestTimeoutMs = 120_000
  * response), and false when CDP refused the request (4xx), so nothing changed.
  */
 class CdpError extends Error {
+  /**
+   * @param {string} message - What went wrong
+   * @param {{ outcomeUnknown: boolean, cause?: unknown }} options - Whether CDP may
+   * still have made the change, and what failed
+   */
   constructor(message, { outcomeUnknown, cause }) {
     super(message, { cause })
     this.name = 'CdpError'
@@ -50,12 +55,40 @@ class CdpError extends Error {
 }
 
 /**
+ * A CDP credentials API response.
+ * @typedef {object} CdpClientsResponse
+ * @property {unknown} [client_details] - The clients CDP returned
+ * @property {string | null} [next_token] - The token for the next page
+ */
+
+/**
+ * An error Wreck throws, with the response details it attaches.
+ * @typedef {Error & {
+ *   data?: {
+ *     isResponseError?: boolean,
+ *     headers?: Record<string, unknown>,
+ *     payload?: unknown
+ *   },
+ *   output?: { statusCode?: number }
+ * }} WreckError
+ */
+
+/**
+ * One client, as CDP sends it.
+ * @typedef {object} CdpClientDetails
+ * @property {string} [client_id] - Cognito's id for the client
+ * @property {string} [client_name] - The name it was created with
+ * @property {string | null} [client_secret] - Its new secret, when created or rotated
+ * @property {({ id?: string, created_at?: string } | null)[]} [client_secrets] - Its secrets' ids and creation times
+ */
+
+/**
  * A Cognito client, mapped from CDP's credentials API so nothing else here
  * depends on CDP's shape.
  * @typedef {object} CognitoClient
  * @property {string} clientId - Cognito's id for the client
  * @property {string} clientName - The name it was created with
- * @property {string} [clientSecret] - Only sent when a client is created or rotated
+ * @property {string | null} [clientSecret] - Only sent when a client is created or rotated
  * @property {{ id: string, createdAt: string }[]} [secrets] - The client's
  * secrets, without their values. Only sent when listing clients
  */
@@ -63,9 +96,8 @@ class CdpError extends Error {
 /**
  * Maps a single client in a CDP credentials response (snake_case) to a
  * Cognito client, dropping anything else CDP sends.
- * @param {{ client_id?: string, client_name?: string, client_secret?: string,
- *   client_secrets?: { id: string, created_at: string }[] }} [details] - One
- * client, as CDP sends it, which may be missing or not an object
+ * @param {unknown} details - One client, as CDP sends it, which may be
+ * missing or not an object
  * @returns {CognitoClient | undefined} undefined when the details can't be
  * read, as they can't be mapped
  */
@@ -79,25 +111,36 @@ function fromClientDetails(details) {
     client_name: clientName,
     client_secret: clientSecret,
     client_secrets: secrets
-  } = details
+  } = /** @type {CdpClientDetails} */ (details)
+
+  if (typeof clientId !== 'string' || typeof clientName !== 'string') {
+    return undefined
+  }
+
+  // The list returns each secret's id and creation date, never its value
+  const mappedSecrets = Array.isArray(secrets)
+    ? secrets.flatMap((secret) =>
+        secret &&
+        typeof secret === 'object' &&
+        typeof secret.id === 'string' &&
+        typeof secret.created_at === 'string'
+          ? [{ id: secret.id, createdAt: secret.created_at }]
+          : []
+      )
+    : undefined
 
   return {
     clientId,
     clientName,
     ...(clientSecret !== undefined && { clientSecret }),
-    // The list returns each secret's id and creation date, never its value
-    ...(Array.isArray(secrets) && {
-      secrets: secrets
-        .filter((secret) => secret && typeof secret === 'object')
-        .map(({ id, created_at: createdAt }) => ({ id, createdAt }))
-    })
+    ...(mappedSecrets && { secrets: mappedSecrets })
   }
 }
 
 /**
  * Maps the clients in a CDP credentials response (snake_case) to Cognito
  * clients, dropping anything else CDP sends.
- * @param {{ client_details?: object[] }} payload - CDP's response
+ * @param {CdpClientsResponse | null | undefined} payload - CDP's response
  * @returns {CognitoClient[] | undefined} undefined when the response has no
  * client details, or any of them isn't an object, as it can't be read
  */
@@ -106,14 +149,22 @@ function toCognitoClients(payload) {
   if (!Array.isArray(clientDetails)) {
     return undefined
   }
-  const clients = clientDetails.map(fromClientDetails)
-  // A client that isn't an object can't be read, so the page can't be trusted
-  return clients.includes(undefined) ? undefined : clients
+
+  const clients = []
+  for (const details of clientDetails) {
+    const client = fromClientDetails(details)
+    // A client that isn't an object can't be read, so the page can't be trusted
+    if (!client) {
+      return undefined
+    }
+    clients.push(client)
+  }
+  return clients
 }
 
 /**
  * Maps CDP's response for the single-client lookup to a Cognito client.
- * @param {{ client_details?: object }} payload - CDP's response
+ * @param {CdpClientsResponse | null | undefined} payload - CDP's response
  * @returns {CognitoClient | undefined} undefined when it can't be read
  */
 function toCognitoClient(payload) {
@@ -128,7 +179,12 @@ function toCognitoClient(payload) {
  * @returns {string | undefined} The reason, when CDP gave one
  */
 function errorReason(payload) {
-  if (typeof payload?.message === 'string') {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'message' in payload &&
+    typeof payload.message === 'string'
+  ) {
     return payload.message
   }
   if (typeof payload === 'string') {
@@ -141,7 +197,7 @@ function errorReason(payload) {
  * Describes a CDP error response for the logs: CDP's request ID, which its
  * docs ask us to quote when reporting a failure, and its reason. Only used for
  * error responses, which never hold secrets.
- * @param {object} [headers] - The error response's headers
+ * @param {Record<string, unknown>} [headers] - The error response's headers
  * @param {unknown} [payload] - The error response's body
  * @returns {string} The request ID and reason, as far as CDP gave them
  */
@@ -149,7 +205,10 @@ function describeErrorResponse(headers, payload) {
   const requestId = headers?.['x-amzn-requestid']
   const reason = errorReason(payload)
 
-  return [requestId && `request ID ${requestId}`, reason && `reason: ${reason}`]
+  return [
+    typeof requestId === 'string' && `request ID ${requestId}`,
+    reason && `reason: ${reason}`
+  ]
     .filter(Boolean)
     .join(', ')
 }
@@ -160,9 +219,9 @@ function describeErrorResponse(headers, payload) {
  * secrets, so it's never logged.
  * @param {string} action - What the request does, for error messages
  * @param {string} uri - CDP's endpoint
- * @param {{ headers: object, body: string }} signed - The signed request
+ * @param {{ headers: Record<string, string>, body?: string }} signed - The signed request
  * @param {object} [options] - Extra Wreck options
- * @returns {Promise<object>} The response payload
+ * @returns {Promise<CdpClientsResponse>} The response payload
  */
 async function postToCdp(action, uri, signed, options = {}) {
   let response
@@ -176,15 +235,17 @@ async function postToCdp(action, uri, signed, options = {}) {
   } catch (err) {
     // Wreck throws for 4xx/5xx responses as well as timeouts, network and
     // parse errors. Only a 4xx means CDP refused the request
-    const caughtStatusCode = err.data?.isResponseError
-      ? err.output?.statusCode
+    const error = /** @type {WreckError} */ (err)
+    const caughtStatusCode = error.data?.isResponseError
+      ? error.output?.statusCode
       : undefined
     const refused =
+      caughtStatusCode !== undefined &&
       caughtStatusCode >= HTTP_STATUS_CODES.BAD_REQUEST &&
       caughtStatusCode < HTTP_STATUS_CODES.SERVER_ERROR
-    const message = `Failed to ${action} Cognito credentials: ${err.message}`
-    const details = err.data?.isResponseError
-      ? describeErrorResponse(err.data.headers, err.data.payload)
+    const message = `Failed to ${action} Cognito credentials: ${error.message}`
+    const details = error.data?.isResponseError
+      ? describeErrorResponse(error.data.headers, error.data.payload)
       : ''
     logger.error(details ? `${message} (${details})` : message)
     throw new CdpError(message, { outcomeUnknown: !refused, cause: err })
@@ -192,6 +253,7 @@ async function postToCdp(action, uri, signed, options = {}) {
 
   const { statusCode: responseStatusCode } = response.res
   if (
+    responseStatusCode === undefined ||
     responseStatusCode < HTTP_STATUS_CODES.OK ||
     responseStatusCode >= HTTP_STATUS_CODES.MULTIPLE_CHOICES
   ) {
@@ -225,18 +287,30 @@ const throttledRetryDelayMs = 250
 // A guard against pagination that never ends
 const maxPages = 1000
 
+/**
+ * @param {number} ms - How long to wait
+ * @returns {Promise<void>} Resolves after the wait
+ */
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Wreck throws a Boom error for a 4xx or 5xx response, marked isResponseError
-const isThrottled = (err) =>
-  err.data?.isResponseError &&
-  err.output?.statusCode === HTTP_STATUS_CODES.TOO_MANY_REQUESTS
+/**
+ * @param {unknown} err - The error Wreck threw
+ * @returns {boolean} Whether CDP throttled the request
+ */
+const isThrottled = (err) => {
+  const error = /** @type {WreckError} */ (err)
+  return Boolean(
+    error.data?.isResponseError &&
+    error.output?.statusCode === HTTP_STATUS_CODES.TOO_MANY_REQUESTS
+  )
+}
 
 /**
  * Gets one page of the clients in a service's user pool.
  * @param {string} serviceName - The service whose user pool holds the clients
  * @param {{ pageSize: number, nextToken: string | null }} page
- * @returns {Promise<object>} CDP's response
+ * @returns {Promise<CdpClientsResponse>} CDP's response
  */
 async function fetchClientsPage(serviceName, { pageSize, nextToken }) {
   const path = listClientsPath.replace(
@@ -291,7 +365,7 @@ async function fetchClientsPage(serviceName, { pageSize, nextToken }) {
  * @param {{ pageSize: number, nextToken: string | null }} page
  * @param {number} retriesLeft - The retries left for the whole listing
  * @param {number} [attempt] - How many times this page has been retried
- * @returns {Promise<{ payload: object, pageSize: number, retriesLeft: number }>}
+ * @returns {Promise<{ payload: CdpClientsResponse, pageSize: number, retriesLeft: number }>}
  * CDP's response, the page size that got it, and the retries still left
  */
 async function fetchClientsPageWithRetries(
@@ -310,7 +384,9 @@ async function fetchClientsPageWithRetries(
       retriesLeft > 0
 
     if (!canRetry) {
-      logger.error(`Failed to fetch Cognito credentials: ${err.message}`)
+      logger.error(
+        `Failed to fetch Cognito credentials: ${err instanceof Error ? err.message : String(err)}`
+      )
       throw err
     }
 
@@ -627,6 +703,7 @@ async function getCognitoCredential(serviceName, clientId) {
   const client = toCognitoClient(payload)
 
   if (
+    res.statusCode === undefined ||
     res.statusCode < HTTP_STATUS_CODES.OK ||
     res.statusCode >= HTTP_STATUS_CODES.MULTIPLE_CHOICES
   ) {

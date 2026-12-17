@@ -37,6 +37,11 @@ const logger = createLogger()
  * @returns {Promise<void>}
  */
 async function saveCreatedClient(db, tenantServiceName, createdClient) {
+  /**
+   * @param {{ id: string, createdAt: string }[]} [secrets] - The client's
+   * secret metadata
+   * @returns {Promise<void>}
+   */
   const trySaveCreatedClient = async (secrets) => {
     try {
       await saveClient(
@@ -44,18 +49,25 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
         toClientRecord({ ...createdClient, secrets }, tenantServiceName)
       )
     } catch (err) {
-      logger.error(`Saving created client failed: ${err.message}`)
+      logger.error(
+        `Saving created client failed: ${err instanceof Error ? err.message : String(err)}`
+      )
     }
   }
 
   try {
-    const { secrets } = await getCognitoCredential(
+    const cognitoClient = await getCognitoCredential(
       tenantServiceName,
       createdClient.clientId
     )
-    await trySaveCreatedClient(secrets)
+    if (!cognitoClient) {
+      throw new Error('Cognito client not found')
+    }
+    await trySaveCreatedClient(cognitoClient.secrets)
   } catch (err) {
-    logger.error(`Failed to fetch credential metadata: ${err.message}`)
+    logger.error(
+      `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+    )
     await trySaveCreatedClient()
   }
 }
@@ -69,11 +81,11 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
  */
 export async function createClientHandler(request, h) {
   try {
-    const {
-      db,
-      payload,
-      params: { tenantServiceName }
-    } = request
+    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { tenantServiceName } = /** @type {{ tenantServiceName: string }} */ (
+      request.params
+    )
+    const payload = /** @type {{ clientName: string }} */ (request.payload)
     // The name asked for, which shows even when nothing was created
     const audit = attachAuditRecord(request, AuditAction.CREATED, {
       name: payload.clientName
@@ -139,7 +151,7 @@ export async function createClientHandler(request, h) {
     // Only time the secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(createdClient))
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
   }
 }

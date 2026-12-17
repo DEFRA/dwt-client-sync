@@ -69,7 +69,7 @@ const RotateOutcome = Object.freeze({
  * @param {CognitoClient[] | undefined} rotatedClients
  * - Every client CDP rotated, with its new secret
  * @param {string} clientId - The client that was asked for
- * @returns {{ outcome: RotateOutcomeValue, rotatedClient?: CognitoClient, otherClientsRotated: number }}
+ * @returns {{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: undefined, otherClientsRotated: number }}
  * What happened to the client, the client with its new secret when it was
  * rotated, and how many other clients with its name CDP rotated
  */
@@ -116,11 +116,13 @@ const ReplaceOutcome = Object.freeze({
 
 /**
  * @param {ReplaceOutcomeValue | RotateOutcomeValue} outcome - A replace's outcome
- * @returns {boolean} Whether it's a RotateOutcome, so the rotate didn't happen
- * or its outcome is unknown
+ * @returns {outcome is RotateOutcomeValue} Whether it's a RotateOutcome, so the
+ * rotate didn't happen or its outcome is unknown
  */
 function isRotateOutcome(outcome) {
-  return Object.values(RotateOutcome).includes(outcome)
+  return /** @type {readonly string[]} */ (
+    Object.values(RotateOutcome)
+  ).includes(outcome)
 }
 
 export {

@@ -25,9 +25,12 @@ const clientParamsSchema = Joi.object({
     .required()
 })
 
+/** @type {import('@hapi/hapi').RouteOptionsPreObject} */
 const checkTenantService = {
   method: (request, h) => {
-    const { tenantServiceName } = request.params
+    const tenantServiceName = /** @type {string} */ (
+      request.params.tenantServiceName
+    )
 
     if (!managedServices().includes(tenantServiceName)) {
       return Boom.notFound(
@@ -39,6 +42,7 @@ const checkTenantService = {
   }
 }
 
+/** @type {import('@hapi/hapi').ServerRoute[]} */
 export const clients = [
   {
     method: 'POST',

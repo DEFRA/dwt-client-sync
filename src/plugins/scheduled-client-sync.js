@@ -16,18 +16,26 @@ async function syncOnStartup(db, locker) {
   try {
     logger.info(await sync(db, locker))
   } catch (err) {
-    logger.error(`Startup client sync failed: ${err.message}`)
+    logger.error(
+      `Startup client sync failed: ${err instanceof Error ? err.message : String(err)}`
+    )
   }
 }
 
 export const scheduledClientSync = {
   plugin: {
     name: 'scheduled-client-sync',
+    /**
+     * @param {import('@hapi/hapi').Server} server - The server
+     * @returns {void}
+     */
     register(server) {
       const { syncSchedule, syncOnStartup: shouldSyncOnStartup } =
         config.get('cognito')
 
-      const { db, locker } = server
+      const { db, locker } = /** @type {import('#/types.js').AppServer} */ (
+        server
+      )
 
       // In the background, so a slow sync doesn't hold up the server starting
       if (shouldSyncOnStartup) {
@@ -45,7 +53,9 @@ export const scheduledClientSync = {
             const results = await sync(db, locker)
             logger.info(results)
           } catch (err) {
-            logger.error(`Scheduled client sync failed: ${err.message}`)
+            logger.error(
+              `Scheduled client sync failed: ${err instanceof Error ? err.message : String(err)}`
+            )
           }
 
           logger.info(`Scheduled client sync finished`)

@@ -17,8 +17,9 @@ const logger = createLogger()
  */
 async function sync(db, locker) {
   logger.info('Software Provider sync starting')
-  let lock
+  let lock = null
 
+  /** @type {{ totalServicesProcessed: number, services: { serviceName: string, credentialsSynced: number }[] }} */
   const result = {
     totalServicesProcessed: 0,
     services: []

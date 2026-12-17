@@ -44,11 +44,13 @@ export async function releaseLock(lock, logger) {
   }
 
   try {
-    logger.info(`Releasing lock`)
+    logger?.info(`Releasing lock`)
     await lock.free()
   } catch (error) {
     if (logger) {
-      logger.error(`${error.message}, Failed to release lock`)
+      logger.error(
+        `${error instanceof Error ? error.message : String(error)}, Failed to release lock`
+      )
     }
   }
 }

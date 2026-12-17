@@ -1,6 +1,7 @@
 import Hapi from '@hapi/hapi'
 
-import { secureContext } from '@defra/hapi-secure-context'
+// @ts-ignore - @defra/hapi-secure-context ships no types
+import * as hapiSecureContext from '@defra/hapi-secure-context'
 
 import { config } from '#/config.js'
 import { router } from '#/plugins/router.js'
@@ -9,11 +10,25 @@ import { mongoDb } from '#/plugins/mongodb.js'
 import { failAction } from '#/common/helpers/fail-action.js'
 import { pulse } from '#/plugins/pulse.js'
 import { requestTracing } from '#/plugins/request-tracing.js'
-import { metrics } from '@defra/cdp-metrics'
-import { basicAuth, getEnvVars } from '@defra/waste-movement-utils'
+// @ts-ignore - @defra/cdp-metrics ships no types
+import * as cdpMetrics from '@defra/cdp-metrics'
+// @ts-ignore - @defra/waste-movement-utils ships no types
+import * as wasteMovementUtils from '@defra/waste-movement-utils'
 import { scheduledClientSync } from '#/plugins/scheduled-client-sync.js'
 import { isStsAuthEnabled, stsAuth, stsStrategy } from '#/plugins/sts-auth.js'
 import { authLogging } from '#/plugins/auth-logging.js'
+
+const { secureContext } =
+  /** @type {import('#/types.js').HapiSecureContextModule} */ (
+    hapiSecureContext
+  )
+const { metrics } = /** @type {import('#/types.js').CdpMetricsModule} */ (
+  cdpMetrics
+)
+const { basicAuth, getEnvVars } =
+  /** @type {import('#/types.js').WasteMovementUtilsModule} */ (
+    wasteMovementUtils
+  )
 
 /**
  * @returns {Promise<import('@hapi/hapi').Server>} The server, set up but not
