@@ -15,16 +15,16 @@ const logger = createLogger()
  */
 export async function listClientsHandler(request, h) {
   try {
-    const {
-      db,
-      params: { tenantServiceName }
-    } = request
+    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { tenantServiceName } = /** @type {{ tenantServiceName: string }} */ (
+      request.params
+    )
     // Unknown services are already rejected, so no clients is just empty
     const clientRecords = await findClients(tenantServiceName, db)
 
     return h.response(clientRecords.map(toClientResponse))
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
   }
 }

@@ -25,11 +25,13 @@ const logger = createLogger()
  */
 export async function rotateClientHandler(request, h) {
   try {
-    const {
-      db,
-      auth,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db, auth } = /** @type {import('#/types.js').AppRequest} */ (
+      request
+    )
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
 
     logger.info(
       `Client secret rotation requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -56,7 +58,7 @@ export async function rotateClientHandler(request, h) {
     // Only time the new secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(rotatedClient))
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(

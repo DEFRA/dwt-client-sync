@@ -50,10 +50,12 @@ async function listUserPoolClients(tenantServiceName) {
     )
 
     return pages.flatMap((page) =>
-      (page.UserPoolClients ?? []).map(({ ClientId, ClientName }) => ({
-        clientId: ClientId,
-        clientName: ClientName
-      }))
+      (page.UserPoolClients ?? []).map(({ ClientId, ClientName }) => {
+        if (!ClientId || !ClientName) {
+          throw new Error('User pool client is missing its id or name')
+        }
+        return { clientId: ClientId, clientName: ClientName }
+      })
     )
   } catch (err) {
     throw new Error(
@@ -70,12 +72,25 @@ async function listUserPoolClients(tenantServiceName) {
  * @returns {string} Its name and reasons
  */
 function describeError(err) {
+  const error =
+    typeof err === 'object' && err !== null
+      ? /** @type {{ message?: unknown, errors?: unknown, code?: unknown, name?: unknown }} */ (
+          err
+        )
+      : {}
+  const errors = Array.isArray(error.errors) ? error.errors : []
   const reasons = [
-    err?.message,
-    ...(err?.errors ?? []).map((e) => e?.message)
-  ].filter(Boolean)
-  const details = reasons.length ? reasons.join('; ') : err?.code
-  return [err?.name, details].filter(Boolean).join(': ') || String(err)
+    error.message,
+    ...errors.map((e) =>
+      typeof e === 'object' && e !== null && 'message' in e
+        ? e.message
+        : undefined
+    )
+  ].filter((reason) => typeof reason === 'string' && reason.length > 0)
+  const code = typeof error.code === 'string' ? error.code : undefined
+  const details = reasons.length ? reasons.join('; ') : code
+  const name = typeof error.name === 'string' ? error.name : undefined
+  return [name, details].filter(Boolean).join(': ') || String(err)
 }
 
 export { listUserPoolClients }

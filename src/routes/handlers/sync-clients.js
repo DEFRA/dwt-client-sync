@@ -16,7 +16,9 @@ const logger = createLogger()
  */
 export async function syncClientsHandler(request, h) {
   try {
-    const { db, locker } = request
+    const { db, locker } = /** @type {import('#/types.js').AppRequest} */ (
+      request
+    )
 
     logger.info('Sync client called')
 
@@ -24,7 +26,7 @@ export async function syncClientsHandler(request, h) {
 
     return h.response({ result })
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
   }
 }

@@ -30,11 +30,13 @@ const HTTP_STATUS_CODES = {
  */
 export async function purgeClientHandler(request, h) {
   try {
-    const {
-      db,
-      auth,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db, auth } = /** @type {import('#/types.js').AppRequest} */ (
+      request
+    )
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
 
     logger.info(
       `Old client secret purge requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -56,23 +58,29 @@ export async function purgeClientHandler(request, h) {
     // CDP has purged, so a failure here mustn't make it look as if it didn't.
     // The next sync corrects the stored secrets
     try {
-      const { secrets } = await getCognitoCredential(
+      const cognitoClient = await getCognitoCredential(
         tenantServiceName,
         clientId
       )
+      if (!cognitoClient) {
+        throw new Error('Cognito client not found')
+      }
       await saveClient(
         db,
-        toClientRecord({ ...client, secrets }, tenantServiceName)
+        toClientRecord(
+          { ...client, secrets: cognitoClient.secrets },
+          tenantServiceName
+        )
       )
     } catch (err) {
       logger.error(
-        `Updating client ${clientId}'s stored secrets after purging failed: ${err.message}`
+        `Updating client ${clientId}'s stored secrets after purging failed: ${err instanceof Error ? err.message : String(err)}`
       )
     }
 
     return h.response().code(HTTP_STATUS_CODES.NO_CONTENT)
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(

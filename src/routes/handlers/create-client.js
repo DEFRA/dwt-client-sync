@@ -32,11 +32,11 @@ const logger = createLogger()
  */
 export async function createClientHandler(request, h) {
   try {
-    const {
-      db,
-      payload,
-      params: { tenantServiceName }
-    } = request
+    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { tenantServiceName } = /** @type {{ tenantServiceName: string }} */ (
+      request.params
+    )
+    const payload = /** @type {{ clientName: string }} */ (request.payload)
     // Names are unique ignoring case. CDP still skips an existing name
     const existingClients = await listClients(tenantServiceName)
 
@@ -82,6 +82,11 @@ export async function createClientHandler(request, h) {
       return badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown')
     }
 
+    /**
+     * @param {{ id: string, createdAt: string }[]} [secrets] - The client's
+     * secret metadata
+     * @returns {Promise<void>}
+     */
     const trySaveCreatedClient = async (secrets) => {
       try {
         await saveClient(
@@ -89,19 +94,26 @@ export async function createClientHandler(request, h) {
           toClientRecord({ ...createdClient, secrets }, tenantServiceName)
         )
       } catch (err) {
-        logger.error(`Saving created client failed: ${err.message}`)
+        logger.error(
+          `Saving created client failed: ${err instanceof Error ? err.message : String(err)}`
+        )
       }
     }
 
     try {
       // Fetch secret metadata that isn't initially returned
-      const { secrets } = await getCognitoCredential(
+      const cognitoClient = await getCognitoCredential(
         tenantServiceName,
         createdClient.clientId
       )
-      await trySaveCreatedClient(secrets)
+      if (!cognitoClient) {
+        throw new Error('Cognito client not found')
+      }
+      await trySaveCreatedClient(cognitoClient.secrets)
     } catch (err) {
-      logger.error(`Failed to fetch credential metadata: ${err.message}`)
+      logger.error(
+        `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+      )
       // If secret metadata can't be fetched
       // Save client to database without secret metadata
       // Will be repopulated next sync.
@@ -118,7 +130,7 @@ export async function createClientHandler(request, h) {
     // Only time the secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(createdClient))
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
   }
 }
