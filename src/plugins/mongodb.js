@@ -46,8 +46,8 @@ export const mongoDb = {
 
 /**
  * Creates the indexes the locks, the stored clients and the audit events
- * need, if they're missing. An event's id is unique, so a retry can't store
- * it twice, and a provider's history is read newest first.
+ * need, if they're missing. An event's id is unique, and a credential's
+ * history (DWTSPI-596) is read newest first.
  * @param {import('mongodb').Db} db - The service's database
  * @param {{ collectionName: string }} options - The plugin's options, naming
  * the clients' collection
@@ -61,8 +61,5 @@ async function createIndexes(db, options) {
 
   const auditEvents = db.collection(config.get('audit.collectionName'))
   await auditEvents.createIndex({ event_id: 1 }, { unique: true })
-  await auditEvents.createIndex({
-    'scope.software_provider.id': 1,
-    occurred_at: -1
-  })
+  await auditEvents.createIndex({ 'target.id': 1, occurred_at: -1 })
 }

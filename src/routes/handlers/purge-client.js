@@ -17,7 +17,7 @@ import { purgeOldSecret } from '#/services/client-purge.js'
 import { findClient, saveClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, olderSecretId, secretCount } from '#/domain/audit-details.js'
-import { startAudit } from '#/plugins/audit.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 const HTTP_STATUS_CODES = {
@@ -59,6 +59,7 @@ export async function purgeClientHandler(request, h) {
       secret_ref: olderSecretId(client.secrets)
     })
 
+    audit.cdpAsked = true
     const outcome = await purgeOldSecret(tenantServiceName, client)
 
     if (outcome !== PurgeOutcome.PURGED) {

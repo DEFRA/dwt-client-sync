@@ -21,7 +21,7 @@ import {
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
 import { AuditAction } from '#/domain/audit-event.js'
-import { startAudit } from '#/plugins/audit.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 
@@ -52,6 +52,7 @@ export async function createClientHandler(request, h) {
 
     // Send creation request to cognito
     let createdClients
+    audit.cdpAsked = true
     try {
       createdClients = await createCognitoCredential(
         tenantServiceName,

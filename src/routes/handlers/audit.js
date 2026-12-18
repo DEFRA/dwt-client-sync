@@ -1,3 +1,4 @@
+import Boom from '@hapi/boom'
 import { getTraceId } from '@defra/hapi-tracing'
 
 import { config } from '#/config.js'
@@ -17,6 +18,8 @@ const logger = createLogger()
  * @property {import('#/domain/audit-event.js').AuditTarget} target - The client
  * @property {import('#/domain/audit-event.js').AuditDetails} [details] - The
  * state it changed
+ * @property {boolean} [cdpAsked] - Whether CDP has been asked to act. Until
+ * it has, an unexpected error means nothing changed
  */
 
 /**
@@ -43,14 +46,15 @@ export function startAudit(request, action, target) {
 
 /**
  * Whether the action happened, from the handler's response: as the 502's
- * outcome when it says, success for any other response, failure when a 4xx
- * says nothing changed, and unknown for an unexpected error, which may have
- * come after CDP acted.
+ * outcome when it says, success for any other response, and failure when a
+ * 4xx says nothing changed. An unexpected error is unknown once CDP has been
+ * asked, as CDP may have acted, and a failure before then.
  * @param {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom} response
  * - The handler's response
+ * @param {AuditRecord} record - What the handler recorded
  * @returns {import('#/domain/audit-event.js').AuditOutcome} The outcome
  */
-export function outcomeOf(response) {
+export function outcomeOf(response, record) {
   if (!response.isBoom) {
     return 'success'
   }
@@ -61,22 +65,25 @@ export function outcomeOf(response) {
     return payload.outcome
   }
 
-  return statusCode >= 500 ? 'unknown' : 'failure'
+  return statusCode >= 500 && record.cdpAsked ? 'unknown' : 'failure'
 }
 
 /**
  * @param {import('@hapi/hapi').Request} request - The request
  * @param {AuditRecord} record - What the handler recorded
+ * @param {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom} response
+ * - The handler's response
  * @returns {object} The event to store
  */
-function eventFor(request, record) {
-  const { response } = request
-  const outcome = outcomeOf(response)
+function eventFor(request, record, response) {
+  const outcome = outcomeOf(response, record)
   const { actor, userAgent } = actorOf(request)
-  const { previous, new: after } = record.details
+  const { action, target, details } = record
+  const { previous, new: after } = details
 
   return buildAuditEvent({
-    ...record,
+    action,
+    target,
     // Nothing changed on a failure, so the state after is the state before,
     // as the design asks. Equal counts confirm no secret was added
     details: {
@@ -101,38 +108,56 @@ function eventFor(request, record) {
 }
 
 /**
- * Records an audit event for each request whose handler set
- * request.app.audit, once its response is known. The write happens after the
- * action, as DWTSPI-540 says, and never changes the response.
+ * Wraps a handler so it records an audit event once it has its response, if
+ * it set request.app.audit. Recorded in the handler, not in a request
+ * extension, as hapi skips those when the caller has gone, and a caller
+ * giving up on a slow CDP call is when an action's outcome most needs
+ * recording. The write happens after the action, as DWTSPI-540 says. The
+ * response waits for it, but never changes because of it.
+ * @param {import('@hapi/hapi').Lifecycle.Method} handler - The handler
+ * @returns {import('@hapi/hapi').Lifecycle.Method} The handler, recording
+ * its action
  */
-export const audit = {
-  plugin: {
-    name: 'audit',
-    dependencies: ['mongodb'],
-    /**
-     * @param {import('@hapi/hapi').Server} server - The server
-     * @returns {void}
-     */
-    register(server) {
-      server.ext('onPreResponse', async (request, h) => {
-        /** @type {AuditRecord | undefined} */
-        const record = request.app.audit
+export function audited(handler) {
+  return async function auditedHandler(request, h) {
+    let response
 
-        if (!record) {
-          return h.continue
-        }
-
-        // Nothing here may change the response: the action has happened
-        try {
-          await recordAuditEvent(request.db, eventFor(request, record))
-        } catch (err) {
-          logger.error(
-            `Failed to record audit event (${record.action}, client ${record.target?.id}): ${err.message}`
-          )
-        }
-
-        return h.continue
-      })
+    try {
+      response = await handler(request, h)
+      return response
+    } catch (err) {
+      response = Boom.isBoom(err) ? err : Boom.internal()
+      throw err
+    } finally {
+      await recordAudit(request, response)
     }
+  }
+}
+
+/**
+ * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom} response
+ * - The handler's response
+ * @returns {Promise<void>}
+ */
+async function recordAudit(request, response) {
+  /** @type {AuditRecord | undefined} */
+  const record = request.app.audit
+
+  if (!record) {
+    return
+  }
+
+  let event
+
+  // The action has happened, so a failure here is only logged, with the
+  // whole event, which never holds a secret, so it's still on record
+  try {
+    event = eventFor(request, record, response)
+    await recordAuditEvent(request.db, event)
+  } catch (err) {
+    logger.error(
+      `Failed to store audit event: ${err.message}. The event: ${JSON.stringify(event ?? record)}`
+    )
   }
 }

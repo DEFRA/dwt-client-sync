@@ -16,7 +16,7 @@ import { listClients } from '#/services/client-directory.js'
 import { findClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, secretCount } from '#/domain/audit-details.js'
-import { startAudit } from '#/plugins/audit.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 
@@ -73,6 +73,7 @@ export async function deleteClientHandler(request, h) {
         )
       }
 
+      audit.cdpAsked = true
       await deleteCognitoCredential(tenantServiceName, client.clientName)
     } else {
       logger.info(

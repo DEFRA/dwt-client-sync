@@ -11,6 +11,7 @@ import { purgeClientHandler } from '#/routes/handlers/purge-client.js'
 import { replaceClientHandler } from '#/routes/handlers/replace-client.js'
 import { rotateClientHandler } from '#/routes/handlers/rotate-client.js'
 import { syncClientsHandler } from '#/routes/handlers/sync-clients.js'
+import { audited } from '#/routes/handlers/audit.js'
 
 // CDP service names are lowercase kebab-case; Cognito client ids match [\w+]+
 const clientParamsSchema = Joi.object({
@@ -70,7 +71,7 @@ export const clients = [
         otherwise: 'no-store'
       }
     },
-    handler: createClientHandler
+    handler: audited(createClientHandler)
   },
   {
     method: 'DELETE',
@@ -81,7 +82,7 @@ export const clients = [
       },
       pre: [checkTenantService]
     },
-    handler: deleteClientHandler
+    handler: audited(deleteClientHandler)
   },
   {
     method: 'POST',
@@ -95,7 +96,7 @@ export const clients = [
         otherwise: 'no-store'
       }
     },
-    handler: rotateClientHandler
+    handler: audited(rotateClientHandler)
   },
   {
     method: 'POST',
@@ -106,7 +107,7 @@ export const clients = [
       },
       pre: [checkTenantService]
     },
-    handler: purgeClientHandler
+    handler: audited(purgeClientHandler)
   },
   {
     method: 'POST',
@@ -121,6 +122,6 @@ export const clients = [
         otherwise: 'no-store'
       }
     },
-    handler: replaceClientHandler
+    handler: audited(replaceClientHandler)
   }
 ]

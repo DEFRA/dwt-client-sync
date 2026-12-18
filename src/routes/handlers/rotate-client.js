@@ -8,7 +8,7 @@ import { RotateOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, newestSecretId, secretCount } from '#/domain/audit-details.js'
-import { startAudit } from '#/plugins/audit.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 import {
   cdpFailed,
   clientNotFound,
@@ -53,6 +53,7 @@ export async function rotateClientHandler(request, h) {
       client_secret_count: secretCount(client.secrets)
     })
 
+    audit.cdpAsked = true
     const { outcome, rotatedClient } = await rotateSecret(
       tenantServiceName,
       client

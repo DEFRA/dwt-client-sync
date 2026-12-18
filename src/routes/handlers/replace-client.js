@@ -9,7 +9,7 @@ import { isRotateOutcome, ReplaceOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, newestSecretId } from '#/domain/audit-details.js'
-import { startAudit } from '#/plugins/audit.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 import {
   badGateway,
   cdpFailed,
@@ -56,6 +56,7 @@ export async function replaceClientHandler(request, h) {
       secret_ref: newestSecretId(client.secrets)
     })
 
+    audit.cdpAsked = true
     const { outcome, rotatedClient } = await replaceSecret(
       tenantServiceName,
       client
@@ -76,7 +77,9 @@ export async function replaceClientHandler(request, h) {
       tenantServiceName,
       rotatedClient
     )
-    audit.details.new = known({ secret_ref: newestSecretId(secrets) })
+    // A new secret was issued even if the old one stays, so the state after
+    // is never the state before. Null when its id isn't known
+    audit.details.new = { secret_ref: newestSecretId(secrets) ?? null }
 
     const credentials = toClientCredentialsResponse(rotatedClient)
 

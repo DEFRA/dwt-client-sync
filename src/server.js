@@ -14,7 +14,6 @@ import { basicAuth, getEnvVars } from '@defra/waste-movement-utils'
 import { scheduledClientSync } from '#/plugins/scheduled-client-sync.js'
 import { isStsAuthEnabled, stsAuth, stsStrategy } from '#/plugins/sts-auth.js'
 import { authLogging } from '#/plugins/auth-logging.js'
-import { audit } from '#/plugins/audit.js'
 
 /**
  * @returns {Promise<import('@hapi/hapi').Server>} The server, set up but not
@@ -68,8 +67,7 @@ export async function createServer() {
     scheduledClientSync,
     basicAuth(getEnvVars('ACCESS_CRED_')),
     stsAuth,
-    authLogging,
-    audit
+    authLogging
   ])
 
   // Services can also send an STS token, when it's switched on

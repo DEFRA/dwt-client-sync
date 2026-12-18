@@ -8,13 +8,15 @@ const logger = createLogger()
 /** The header the admin UI names its signed-in user in */
 export const ACTOR_HEADER = 'x-dwt-actor'
 
-// Base64url JSON, as display names can hold characters headers can't
+// Base64url JSON, as display names can hold characters headers can't. Lenient
+// beyond the id, as a user dropped for a header that's grown a field is
+// worse than a field ignored
 const actorSchema = Joi.object({
   id: Joi.string().max(256).required(),
-  name: Joi.string().max(256).allow('').required(),
-  roles: Joi.array().items(Joi.string().max(128)).max(20).default([]),
+  name: Joi.string().max(256).allow('').default(''),
+  roles: Joi.array().items(Joi.string().max(128)).max(20).single().default([]),
   userAgent: Joi.string().max(1024).allow('', null).default(null)
-})
+}).unknown(true)
 
 /**
  * @typedef {import('#/domain/audit-event.js').AuditActor} AuditActor
