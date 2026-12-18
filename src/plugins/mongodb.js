@@ -5,6 +5,16 @@ export const mongoDb = {
   plugin: {
     name: 'mongodb',
     version: '1.0.0',
+    /**
+     * @param {import('@hapi/hapi').Server} server - The server
+     * @param {{
+     *   mongoUrl: string,
+     *   databaseName: string,
+     *   collectionName: string,
+     *   mongoOptions: import('mongodb').MongoClientOptions
+     * }} options - The mongo config
+     * @returns {Promise<void>}
+     */
     register: async function (server, options) {
       server.logger.info('Setting up MongoDb')
 
@@ -18,7 +28,9 @@ export const mongoDb = {
 
       // LockManager kicks off index creation without awaiting it, which can
       // reject out-of-band (unhandled) if the client closes mid-build
-      await locker.ready
+      await /** @type {{ ready: Promise<unknown> }} */ (
+        /** @type {unknown} */ (locker)
+      ).ready
 
       await createIndexes(db, options)
 

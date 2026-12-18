@@ -16,10 +16,11 @@ const logger = createLogger()
  */
 export async function getClientHandler(request, h) {
   try {
-    const {
-      db,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
     const client = await findClient(tenantServiceName, clientId, db)
 
     if (!client) {
@@ -28,7 +29,7 @@ export async function getClientHandler(request, h) {
 
     return h.response(toClientResponse(client))
   } catch (err) {
-    logger.error(err.message)
+    logger.error(err instanceof Error ? err.message : String(err))
     return Boom.internal()
   }
 }

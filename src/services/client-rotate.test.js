@@ -59,7 +59,7 @@ describe('rotateSecret', () => {
 
     expect(result).toStrictEqual({
       outcome: RotateOutcome.NOT_IN_CDP,
-      rotatedClient: undefined
+      rotatedClient: null
     })
     expect(mockLogger.error).toHaveBeenCalledWith(
       `Rotating client ${clientId}: not in CDP`
@@ -120,6 +120,38 @@ describe('saveRotatedClient', () => {
 
   it('logs when saving fails', async () => {
     saveClient.mockRejectedValue(new Error('Mongo down'))
+
+    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Saving rotated client failed: Mongo down'
+    )
+  })
+
+  it('logs, without saving, when the metadata lookup finds no client', async () => {
+    getCognitoCredential.mockResolvedValueOnce(undefined)
+
+    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+
+    expect(saveClient).not.toHaveBeenCalled()
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Failed to fetch credential metadata: Cognito client not found'
+    )
+  })
+
+  it('logs a non-Error when fetching the secret metadata fails', async () => {
+    getCognitoCredential.mockRejectedValueOnce('CDP down')
+
+    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+
+    expect(saveClient).not.toHaveBeenCalled()
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Failed to fetch credential metadata: CDP down'
+    )
+  })
+
+  it('logs a non-Error when saving fails', async () => {
+    saveClient.mockRejectedValueOnce('Mongo down')
 
     await saveRotatedClient(db, tenantServiceName, rotatedClient)
 

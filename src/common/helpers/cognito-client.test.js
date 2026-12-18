@@ -325,6 +325,37 @@ describe('allCognitoCredentials', () => {
   })
 
   it.each([
+    ['no client id', { client_name: 'my_client' }],
+    [
+      'a client id that is not a string',
+      { client_id: 123, client_name: 'my_client' }
+    ],
+    ['no client name', { client_id: 'client-123' }],
+    [
+      'a client name that is not a string',
+      { client_id: 'client-123', client_name: 123 }
+    ]
+  ])('returns undefined when a client has %s', async (_, details) => {
+    mockGet.mockResolvedValue({
+      res: { statusCode: 200 },
+      payload: { client_details: [details], next_token: null }
+    })
+
+    expect(await allCognitoCredentials('my-service')).toBeUndefined()
+  })
+
+  it('throws and logs a non-Error from a page', async () => {
+    mockGet.mockRejectedValueOnce('socket hang up')
+
+    await expect(allCognitoCredentials('my-service')).rejects.toBe(
+      'socket hang up'
+    )
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to fetch Cognito credentials: socket hang up'
+    )
+  })
+
+  it.each([
     ['refuses the request', 403],
     ['has a server error', 500]
   ])('does not retry when CDP %s', async (_, statusCode) => {
@@ -640,6 +671,27 @@ describe('rotateCognitoCredential', () => {
     // An empty response leaves nothing to describe
     expect(logger.error).toHaveBeenCalledWith(
       'Failed to rotate Cognito credentials. Status code: 302'
+    )
+  })
+
+  it('logs the details of a non-2xx response', async () => {
+    mockPost.mockResolvedValue({
+      res: {
+        statusCode: 302,
+        headers: { 'x-amzn-requestid': 'my-request-id' }
+      },
+      payload: { message: 'Invalid request body' }
+    })
+
+    const error = await rotateCognitoCredential(
+      'my-service',
+      'my_client'
+    ).catch((err) => err)
+
+    expect(error).toBeInstanceOf(CdpError)
+    expect(error.outcomeUnknown).toBe(false)
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to rotate Cognito credentials. Status code: 302 (request ID my-request-id, reason: Invalid request body)'
     )
   })
 })

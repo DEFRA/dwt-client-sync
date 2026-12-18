@@ -29,11 +29,13 @@ const logger = createLogger()
  */
 export async function deleteClientHandler(request, h) {
   try {
-    const {
-      db,
-      auth,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db, auth } = /** @type {import('#/types.js').AppRequest} */ (
+      request
+    )
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
     logger.info(
       `Client deletion requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
     )
@@ -74,13 +76,15 @@ export async function deleteClientHandler(request, h) {
       // If credential deletion succeeds but sync fails, log error, but still return 'success'
       // Scheduled sync should fix the cache later
       logger.error(
-        `Deleting client from cache failed with error: ${err.message}`
+        `Deleting client from cache failed with error: ${err instanceof Error ? err.message : String(err)}`
       )
     }
 
     return h.response()
   } catch (err) {
-    logger.error(`Deleting client failed with error: ${err.message}`)
+    logger.error(
+      `Deleting client failed with error: ${err instanceof Error ? err.message : String(err)}`
+    )
 
     if (err instanceof CdpError) {
       return cdpFailed(

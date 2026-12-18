@@ -23,7 +23,7 @@ const logger = createLogger()
  * leaves only it. Never throws, as the new secret must still be returned.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The client just rotated
- * @returns {Promise<ReplaceOutcomeValue>}
+ * @returns {Promise<Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>>}
  * REPLACED, OLD_SECRET_KEPT, or
  * PURGE_OUTCOME_UNKNOWN when CDP may have purged
  */
@@ -39,7 +39,9 @@ async function purgeAfterRotating(tenantServiceName, client) {
       ? ReplaceOutcome.PURGE_OUTCOME_UNKNOWN
       : ReplaceOutcome.OLD_SECRET_KEPT
   } catch (err) {
-    logger.error(`Purging client ${client.clientId} failed: ${err.message}`)
+    logger.error(
+      `Purging client ${client.clientId} failed: ${err instanceof Error ? err.message : String(err)}`
+    )
 
     return err instanceof CdpError && err.outcomeUnknown
       ? ReplaceOutcome.PURGE_OUTCOME_UNKNOWN
@@ -54,7 +56,7 @@ async function purgeAfterRotating(tenantServiceName, client) {
  * Throws a CdpError if CDP's rotate request fails, before anything is purged.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
- * @returns {Promise<{ outcome: ReplaceOutcomeValue | RotateOutcomeValue, rotatedClient?: CognitoClient }>}
+ * @returns {Promise<{ outcome: typeof ReplaceOutcome.NAME_SHARED, rotatedClient?: undefined } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: undefined } | { outcome: Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>, rotatedClient: CognitoClient }>}
  * A ReplaceOutcome, or the RotateOutcome when the rotate didn't happen, and
  * the client with its new secret when it was rotated
  */
@@ -72,13 +74,10 @@ async function replaceSecret(tenantServiceName, client) {
     return { outcome: ReplaceOutcome.NAME_SHARED }
   }
 
-  const { outcome, rotatedClient } = await rotateSecret(
-    tenantServiceName,
-    client
-  )
+  const rotation = await rotateSecret(tenantServiceName, client)
 
-  if (outcome !== RotateOutcome.ROTATED) {
-    return { outcome }
+  if (rotation.outcome !== RotateOutcome.ROTATED) {
+    return { outcome: rotation.outcome }
   }
 
   const replaceOutcome = await purgeAfterRotating(tenantServiceName, client)
@@ -91,7 +90,7 @@ async function replaceSecret(tenantServiceName, client) {
     logger.error(`Replacing client ${clientId}: ${replaceOutcome}`)
   }
 
-  return { outcome: replaceOutcome, rotatedClient }
+  return { outcome: replaceOutcome, rotatedClient: rotation.rotatedClient }
 }
 
 export { replaceSecret }

@@ -22,9 +22,18 @@ const clientParamsSchema = Joi.object({
     .required()
 })
 
+/** @type {import('@hapi/hapi').RouteOptionsPreObject} */
 const checkTenantService = {
+  /**
+   * @param {import('@hapi/hapi').Request} request - The request
+   * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
+   * @returns {import('@hapi/hapi').Lifecycle.ReturnValue} Continue, or the 404
+   * when the tenant service isn't managed
+   */
   method: (request, h) => {
-    const { tenantServiceName } = request.params
+    const tenantServiceName = /** @type {string} */ (
+      request.params.tenantServiceName
+    )
 
     if (!managedServices().includes(tenantServiceName)) {
       return Boom.notFound(
@@ -36,6 +45,7 @@ const checkTenantService = {
   }
 }
 
+/** @type {import('@hapi/hapi').ServerRoute[]} */
 export const clients = [
   {
     method: 'POST',

@@ -680,6 +680,46 @@ describe('POST Clients', () => {
       tenantServiceName: 'waste-movement-external-api'
     })
   })
+
+  it('returns a 500 error when the create request fails unexpectedly', async () => {
+    createCognitoCredential.mockRejectedValueOnce(new Error('Unexpected'))
+
+    const response = await createClient()
+
+    expect(response.statusCode).toBe(500)
+  })
+
+  it('returns a 500 error when listing clients fails with a non-Error', async () => {
+    listClients.mockRejectedValueOnce('Cognito down')
+
+    const response = await createClient()
+
+    expect(response.statusCode).toBe(500)
+    expect(mockLogger.error).toHaveBeenCalledWith('Cognito down')
+  })
+
+  it('saves the created client when fetching metadata fails with a non-Error', async () => {
+    getCognitoCredential.mockRejectedValueOnce('CDP down')
+
+    const response = await createClient()
+
+    expect(response.statusCode).toBe(200)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Failed to fetch credential metadata: CDP down'
+    )
+  })
+
+  it('logs a non-Error when saving the created client fails', async () => {
+    getCognitoCredential.mockResolvedValueOnce({ secrets: [] })
+    clientService.saveClient.mockRejectedValueOnce('Mongo down')
+
+    const response = await createClient()
+
+    expect(response.statusCode).toBe(200)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Saving created client failed: Mongo down'
+    )
+  })
 })
 
 describe('POST Clients rotate', () => {
@@ -951,11 +991,14 @@ describe('POST Clients purge', () => {
   let server
   let clientService
   let purgeService
+  let getCognitoCredential
   let PurgeOutcome
 
   beforeAll(async () => {
     clientService = await import('#/services/clients.js')
     purgeService = await import('#/services/client-purge.js')
+    ;({ getCognitoCredential } =
+      await import('#/common/helpers/cognito-client.js'))
     ;({ PurgeOutcome } = await import('#/domain/client-secrets.js'))
     const { createServer } = await import('#/server.js')
 
@@ -1100,6 +1143,48 @@ describe('POST Clients purge', () => {
     const response = await server.inject({ method: 'POST', url })
 
     expect(response.statusCode).toBe(401)
+  })
+
+  it('logs when fetching credentials after purging fails', async () => {
+    getCognitoCredential.mockRejectedValueOnce(new Error('CDP down'))
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(204)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      `Updating client ${clientId}'s stored secrets after purging failed: CDP down`
+    )
+  })
+
+  it('logs a non-Error when fetching credentials after purging fails', async () => {
+    getCognitoCredential.mockRejectedValueOnce('CDP down')
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(204)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      `Updating client ${clientId}'s stored secrets after purging failed: CDP down`
+    )
+  })
+
+  it('logs when the purged client is missing from CDP after purging', async () => {
+    getCognitoCredential.mockResolvedValueOnce(undefined)
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(204)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      `Updating client ${clientId}'s stored secrets after purging failed: Cognito client not found`
+    )
+  })
+
+  it('returns a 500 error when a non-Error is thrown', async () => {
+    purgeService.purgeOldSecret.mockRejectedValueOnce('Unexpected')
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(500)
+    expect(mockLogger.error).toHaveBeenCalledWith('Unexpected')
   })
 })
 
@@ -1327,6 +1412,27 @@ describe('POST Clients replace', () => {
     const response = await inject()
 
     expect(response.statusCode).toBe(500)
+  })
+
+  it('returns a 500 error when no rotated client is returned', async () => {
+    replaceService.replaceSecret.mockResolvedValue({
+      outcome: ReplaceOutcome.REPLACED,
+      rotatedClient: null
+    })
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(500)
+    expect(mockLogger.error).toHaveBeenCalledWith('Client was not rotated')
+  })
+
+  it('returns a 500 error when a non-Error is thrown', async () => {
+    replaceService.replaceSecret.mockRejectedValue('Unexpected')
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(500)
+    expect(mockLogger.error).toHaveBeenCalledWith('Unexpected')
   })
 
   it('logs who requested the replacement, without the secret', async () => {
