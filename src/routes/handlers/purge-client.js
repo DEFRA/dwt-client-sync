@@ -59,8 +59,10 @@ export async function purgeClientHandler(request, h) {
       secret_ref: olderSecretId(client.secrets)
     })
 
-    audit.cdpAsked = true
-    const outcome = await purgeOldSecret(tenantServiceName, client)
+    // Listing the clients comes first, and nothing changes if it fails
+    const outcome = await purgeOldSecret(tenantServiceName, client, () => {
+      audit.cdpAsked = true
+    })
 
     if (outcome !== PurgeOutcome.PURGED) {
       return purgeError(outcome, client)

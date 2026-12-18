@@ -213,7 +213,6 @@ describe('Audit events for the write endpoints', () => {
     })
 
     it('records unknown for an unexpected error once CDP was asked', async () => {
-      vi.spyOn(replaceService, 'replaceSecret')
       const rotateService = await import('#/services/client-rotate.js')
       vi.spyOn(rotateService, 'rotateSecret').mockRejectedValue(
         new Error('bug')
@@ -224,6 +223,20 @@ describe('Audit events for the write endpoints', () => {
       expect(response.statusCode).toBe(500)
       expect((await onlyEvent()).outcome).toBe('unknown')
     })
+
+    it.each(['purge', 'replace'])(
+      'records a failure for a %s whose client listing fails, before CDP is asked',
+      async (path) => {
+        listClients.mockRejectedValueOnce(new Error('TooManyRequests'))
+
+        const response = await inject({ path: `/${clientId}/${path}` })
+
+        expect(response.statusCode).toBe(500)
+        expect((await onlyEvent()).outcome).toBe('failure')
+        expect(cognito.purgeCognitoCredential).not.toHaveBeenCalled()
+        expect(cognito.rotateCognitoCredential).not.toHaveBeenCalled()
+      }
+    )
 
     it('records a failure for an unexpected error before CDP was asked', async () => {
       const clientService = await import('#/services/clients.js')

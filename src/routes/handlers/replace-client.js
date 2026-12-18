@@ -56,10 +56,13 @@ export async function replaceClientHandler(request, h) {
       secret_ref: newestSecretId(client.secrets)
     })
 
-    audit.cdpAsked = true
+    // Listing the clients comes first, and nothing changes if it fails
     const { outcome, rotatedClient } = await replaceSecret(
       tenantServiceName,
-      client
+      client,
+      () => {
+        audit.cdpAsked = true
+      }
     )
 
     if (outcome === ReplaceOutcome.NAME_SHARED) {
