@@ -125,6 +125,19 @@ git config --global core.autocrlf false
 | `POST: /clients/{tenantServiceName}/{clientId}/replace` | Replace client secret (rotate, then purge) |
 | `DELETE: /clients/{tenantServiceName}/{clientId}`       | Delete a client                            |
 
+### Audit events
+
+Creating, deleting, rotating, purging and replacing record an audit event in
+the `audit-events` collection, following the "Audit Event structure" design
+(DWTSPI-534). Events never hold a secret. If one can't be stored, the request
+still succeeds, and the whole event is logged as an error.
+
+The admin UI says which of its users acted in an `x-dwt-actor` header: base64url
+JSON of `{ "id": "<Entra username>", "name": "<display name>", "roles": ["<role>"], "userAgent": "<browser user agent>" }`.
+Only `id` is required. The header is believed only from the service named by
+`AUDIT_ACTOR_CALLER` (the admin UI). From any other caller it's ignored, and
+the calling service is recorded as the actor.
+
 ## Development helpers
 
 ### MongoDB Locks

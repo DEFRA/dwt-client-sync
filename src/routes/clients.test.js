@@ -983,7 +983,8 @@ describe('POST Clients purge', () => {
     expect(response.statusCode).toBe(204)
     expect(purgeService.purgeOldSecret).toHaveBeenCalledWith(
       tenantServiceName,
-      storedClient
+      storedClient,
+      expect.any(Function)
     )
   })
 
@@ -1170,7 +1171,8 @@ describe('POST Clients replace', () => {
     expect(payload(response)).toStrictEqual(newCredentials)
     expect(replaceService.replaceSecret).toHaveBeenCalledWith(
       tenantServiceName,
-      storedClient
+      storedClient,
+      expect.any(Function)
     )
   })
 

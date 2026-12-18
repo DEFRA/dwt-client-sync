@@ -6,6 +6,9 @@ import { findClient } from '#/services/clients.js'
 import { rotateSecret, saveRotatedClient } from '#/services/client-rotate.js'
 import { RotateOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, newestSecretId, secretCount } from '#/domain/audit-details.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 import {
   cdpFailed,
   clientNotFound,
@@ -30,6 +33,9 @@ export async function rotateClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = startAudit(request, AuditAction.SECRET_ADDED, {
+      id: clientId
+    })
 
     logger.info(
       `Client secret rotation requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -42,6 +48,12 @@ export async function rotateClientHandler(request, h) {
       return clientNotFound(tenantServiceName, clientId)
     }
 
+    audit.target.name = client.clientName
+    audit.details.previous = known({
+      client_secret_count: secretCount(client.secrets)
+    })
+
+    audit.cdpAsked = true
     const { outcome, rotatedClient } = await rotateSecret(
       tenantServiceName,
       client
@@ -51,7 +63,15 @@ export async function rotateClientHandler(request, h) {
       return rotateError(outcome)
     }
 
-    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+    const secrets = await saveRotatedClient(
+      db,
+      tenantServiceName,
+      rotatedClient
+    )
+    audit.details.new = known({
+      client_secret_count: secretCount(secrets),
+      secret_ref: newestSecretId(secrets)
+    })
 
     // Only time the new secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(rotatedClient))

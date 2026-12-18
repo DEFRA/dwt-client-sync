@@ -1,6 +1,8 @@
 import { MongoClient } from 'mongodb'
 import { LockManager } from 'mongo-locks'
 
+import { config } from '#/config.js'
+
 export const mongoDb = {
   plugin: {
     name: 'mongodb',
@@ -43,8 +45,9 @@ export const mongoDb = {
 }
 
 /**
- * Creates the indexes the locks and the stored clients need, if they're
- * missing.
+ * Creates the indexes the locks, the stored clients and the audit events
+ * need, if they're missing. An event's id is unique, and a credential's
+ * history (DWTSPI-596) is read newest first.
  * @param {import('mongodb').Db} db - The service's database
  * @param {{ collectionName: string }} options - The plugin's options, naming
  * the clients' collection
@@ -55,4 +58,8 @@ async function createIndexes(db, options) {
   await db
     .collection(options.collectionName)
     .createIndex({ tenantServiceName: 1, clientId: 1 }, { unique: true })
+
+  const auditEvents = db.collection(config.get('audit.collectionName'))
+  await auditEvents.createIndex({ event_id: 1 }, { unique: true }, {})
+  await auditEvents.createIndex({ 'target.id': 1, occurred_at: -1 })
 }

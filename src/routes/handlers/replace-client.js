@@ -7,6 +7,9 @@ import { replaceSecret } from '#/services/client-replace.js'
 import { saveRotatedClient } from '#/services/client-rotate.js'
 import { isRotateOutcome, ReplaceOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, newestSecretId } from '#/domain/audit-details.js'
+import { startAudit } from '#/routes/handlers/audit.js'
 import {
   badGateway,
   cdpFailed,
@@ -32,6 +35,9 @@ export async function replaceClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = startAudit(request, AuditAction.SECRET_REPLACED, {
+      id: clientId
+    })
 
     logger.info(
       `Client secret replacement requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -44,9 +50,19 @@ export async function replaceClientHandler(request, h) {
       return clientNotFound(tenantServiceName, clientId)
     }
 
+    audit.target.name = client.clientName
+    // The secret in use, which the new one replaces
+    audit.details.previous = known({
+      secret_ref: newestSecretId(client.secrets)
+    })
+
+    // Listing the clients comes first, and nothing changes if it fails
     const { outcome, rotatedClient } = await replaceSecret(
       tenantServiceName,
-      client
+      client,
+      () => {
+        audit.cdpAsked = true
+      }
     )
 
     if (outcome === ReplaceOutcome.NAME_SHARED) {
@@ -59,7 +75,14 @@ export async function replaceClientHandler(request, h) {
       return rotateError(outcome, REPLACE_OUTCOME_UNKNOWN_MESSAGE)
     }
 
-    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+    const secrets = await saveRotatedClient(
+      db,
+      tenantServiceName,
+      rotatedClient
+    )
+    // A new secret was issued even if the old one stays, so the state after
+    // is never the state before. Null when its id isn't known
+    audit.details.new = { secret_ref: newestSecretId(secrets) ?? null }
 
     const credentials = toClientCredentialsResponse(rotatedClient)
 
