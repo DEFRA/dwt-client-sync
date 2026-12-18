@@ -60,6 +60,6 @@ async function createIndexes(db, options) {
     .createIndex({ tenantServiceName: 1, clientId: 1 }, { unique: true })
 
   const auditEvents = db.collection(config.get('audit.collectionName'))
-  await auditEvents.createIndex({ event_id: 1 }, { unique: true })
+  await auditEvents.createIndex({ event_id: 1 }, { unique: true }, {})
   await auditEvents.createIndex({ 'target.id': 1, occurred_at: -1 })
 }

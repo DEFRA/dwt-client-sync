@@ -59,13 +59,14 @@ export function outcomeOf(response, record) {
     return 'success'
   }
 
-  const { statusCode, payload } = response.output
+  const { payload } = response.output
 
   if (payload.outcome) {
     return payload.outcome
   }
 
-  return statusCode >= 500 && record.cdpAsked ? 'unknown' : 'failure'
+  // isServer: a 5xx
+  return response.isServer && record.cdpAsked ? 'unknown' : 'failure'
 }
 
 /**

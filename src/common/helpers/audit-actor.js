@@ -11,11 +11,23 @@ export const ACTOR_HEADER = 'x-dwt-actor'
 // Base64url JSON, as display names can hold characters headers can't. Lenient
 // beyond the id, as a user dropped for a header that's grown a field is
 // worse than a field ignored
+const MAX_NAME_LENGTH = 256
+const MAX_ROLE_LENGTH = 128
+const MAX_ROLES = 20
+const MAX_USER_AGENT_LENGTH = 1024
+
 const actorSchema = Joi.object({
-  id: Joi.string().max(256).required(),
-  name: Joi.string().max(256).allow('').default(''),
-  roles: Joi.array().items(Joi.string().max(128)).max(20).single().default([]),
-  userAgent: Joi.string().max(1024).allow('', null).default(null)
+  id: Joi.string().max(MAX_NAME_LENGTH).required(),
+  name: Joi.string().max(MAX_NAME_LENGTH).allow('').default(''),
+  roles: Joi.array()
+    .items(Joi.string().max(MAX_ROLE_LENGTH))
+    .max(MAX_ROLES)
+    .single()
+    .default([]),
+  userAgent: Joi.string()
+    .max(MAX_USER_AGENT_LENGTH)
+    .allow('', null)
+    .default(null)
 }).unknown(true)
 
 /**
@@ -58,7 +70,9 @@ function decodeActor(header) {
  * @returns {RequestActor} The actor, and the user's browser when known
  */
 export function actorOf(request) {
-  const caller = String(request.auth.credentials?.username ?? 'unknown')
+  // Both auth strategies set it to the calling service's name
+  const { username } = request.auth.credentials ?? {}
+  const caller = typeof username === 'string' ? username : 'unknown'
   const header = request.headers[ACTOR_HEADER]
 
   if (!header) {
