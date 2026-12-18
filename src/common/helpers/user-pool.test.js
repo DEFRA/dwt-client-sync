@@ -105,6 +105,17 @@ describe('listUserPoolClients', () => {
   })
 
   it.each([
+    ['no id', { ClientName: 'Client_1' }],
+    ['no name', { ClientId: 'id-1' }]
+  ])('throws when a client has %s', async (_, client) => {
+    mockPages.mockReturnValue(pages({ UserPoolClients: [client] }))
+
+    await expect(listUserPoolClients(service)).rejects.toThrow(
+      'Reading user pool eu-west-2_TEST failed: Error: User pool client is missing its id or name'
+    )
+  })
+
+  it.each([
     ['another service', 'waste-movement-external-api', 'other-service'],
     [
       'one of several managed services, as only one pool is configured',
@@ -151,6 +162,18 @@ describe('listUserPoolClients', () => {
       message:
         'Reading user pool eu-west-2_TEST failed: AggregateError: connect ECONNREFUSED 1.2.3.4:443; connect ENETUNREACH ::1:443',
       cause: err
+    })
+  })
+
+  it('ignores reasons that are not objects or have no message', async () => {
+    const err = Object.assign(new AggregateError([]), {
+      errors: ['not an object', null, { code: 'X' }, { message: 'real reason' }]
+    })
+    mockPages.mockReturnValue(failingPages(err))
+
+    await expect(listUserPoolClients(service)).rejects.toMatchObject({
+      message:
+        'Reading user pool eu-west-2_TEST failed: AggregateError: real reason'
     })
   })
 

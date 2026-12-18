@@ -78,6 +78,26 @@ describe('#stsAuth', () => {
       headers: authorization ? { authorization } : {}
     })
 
+  const callWithJwks = async (jwks) => {
+    const customServer = Hapi.server()
+    await customServer.register({
+      plugin: stsAuth.plugin,
+      options: { jwks }
+    })
+    customServer.auth.default({ strategies: [stsStrategy] })
+    customServer.route({
+      method: 'GET',
+      path: '/caller',
+      handler: (request) => request.auth.credentials
+    })
+
+    return customServer.inject({
+      method: 'GET',
+      url: '/caller',
+      headers: { authorization: `Bearer ${await token()}` }
+    })
+  }
+
   beforeAll(async () => {
     keys = await generateKeyPair('RS256')
     ecKeys = await generateKeyPair('ES384')
@@ -189,6 +209,92 @@ describe('#stsAuth', () => {
     const { statusCode } = await call(`Bearer ${await token()}`)
 
     expect(statusCode).toBe(200)
+  })
+
+  test('Should forbid a token without a subject', async () => {
+    const tokenWithoutSubject = await new SignJWT({})
+      .setProtectedHeader({ alg: 'RS256' })
+      .setAudience(audience)
+      .setIssuer(issuer)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(keys.privateKey)
+
+    const { statusCode } = await call(`Bearer ${tokenWithoutSubject}`)
+
+    expect(statusCode).toBe(403)
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'Refused an STS token from undefined: not an allowed caller'
+    )
+  })
+
+  test.each([
+    ['audience', 'stsAuth.audience'],
+    ['issuer', 'stsAuth.issuer']
+  ])('Should fail when the %s is not configured', async (_, key) => {
+    const original = config.get(key)
+    config.set(key, null)
+
+    try {
+      const { statusCode } = await call(`Bearer ${await token()}`)
+
+      expect(statusCode).toBe(500)
+    } finally {
+      config.set(key, original)
+    }
+  })
+
+  test.each([
+    [
+      'a non-Error',
+      'jwks unavailable',
+      'Rejected an STS token: jwks unavailable'
+    ],
+    [
+      'an Error without a code',
+      new Error('no code'),
+      'Rejected an STS token: no code'
+    ],
+    [
+      'an Error whose code is not a string',
+      Object.assign(new Error('bad code'), { code: 123 }),
+      'Rejected an STS token: bad code'
+    ],
+    [
+      'an Error with a cause',
+      Object.assign(new Error('outer'), { cause: new Error('inner') }),
+      'Rejected an STS token: outer: inner'
+    ]
+  ])(
+    'Should refuse a token when fetching keys throws %s',
+    async (_, thrown, log) => {
+      const { statusCode } = await callWithJwks(() => {
+        throw thrown
+      })
+
+      expect(statusCode).toBe(401)
+      expect(mockLogger.warn).toHaveBeenCalledWith(log)
+    }
+  )
+
+  test('Should fail to register when the JWKS URI is missing', () => {
+    const getSpy = vi.spyOn(config, 'get')
+    getSpy
+      .mockReturnValueOnce({
+        audience,
+        issuer,
+        jwksUri: `${issuer}/.well-known/jwks.json`,
+        awsAccount
+      })
+      .mockReturnValueOnce(null)
+
+    try {
+      expect(() => stsAuth.plugin.register(Hapi.server())).toThrow(
+        'STS auth is not configured'
+      )
+    } finally {
+      getSpy.mockRestore()
+    }
   })
 })
 
