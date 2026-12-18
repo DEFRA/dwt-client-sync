@@ -118,6 +118,20 @@ export const config = convict({
       }
     }
   },
+  audit: {
+    collectionName: {
+      doc: 'Collection name for audit events',
+      format: String,
+      default: 'audit-events',
+      env: 'AUDIT_COLLECTION_NAME'
+    },
+    actorCaller: {
+      doc: 'The only service whose word is taken on who the user is, in the x-dwt-actor header. Any other caller is recorded as the actor',
+      format: String,
+      default: 'digital-waste-tracking-admin-ui',
+      env: 'AUDIT_ACTOR_CALLER'
+    }
+  },
   httpProxy: {
     doc: 'HTTP Proxy URL',
     format: String,

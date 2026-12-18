@@ -7,6 +7,9 @@ import { replaceSecret } from '#/services/client-replace.js'
 import { saveRotatedClient } from '#/services/client-rotate.js'
 import { isRotateOutcome, ReplaceOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, newestSecretId } from '#/domain/audit-details.js'
+import { startAudit } from '#/plugins/audit.js'
 import {
   badGateway,
   cdpFailed,
@@ -32,6 +35,9 @@ export async function replaceClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = startAudit(request, AuditAction.SECRET_REPLACED, {
+      id: clientId
+    })
 
     logger.info(
       `Client secret replacement requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -43,6 +49,12 @@ export async function replaceClientHandler(request, h) {
     if (!client) {
       return clientNotFound(tenantServiceName, clientId)
     }
+
+    audit.target.name = client.clientName
+    // The secret in use, which the new one replaces
+    audit.details.previous = known({
+      secret_ref: newestSecretId(client.secrets)
+    })
 
     const { outcome, rotatedClient } = await replaceSecret(
       tenantServiceName,
@@ -59,7 +71,12 @@ export async function replaceClientHandler(request, h) {
       return rotateError(outcome, REPLACE_OUTCOME_UNKNOWN_MESSAGE)
     }
 
-    await saveRotatedClient(db, tenantServiceName, rotatedClient)
+    const secrets = await saveRotatedClient(
+      db,
+      tenantServiceName,
+      rotatedClient
+    )
+    audit.details.new = known({ secret_ref: newestSecretId(secrets) })
 
     const credentials = toClientCredentialsResponse(rotatedClient)
 

@@ -14,6 +14,9 @@ import {
 import { deleteClient } from '#/services/client-delete.js'
 import { listClients } from '#/services/client-directory.js'
 import { findClient } from '#/services/clients.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, secretCount } from '#/domain/audit-details.js'
+import { startAudit } from '#/plugins/audit.js'
 
 const logger = createLogger()
 
@@ -34,6 +37,8 @@ export async function deleteClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = startAudit(request, AuditAction.DELETED, { id: clientId })
+
     logger.info(
       `Client deletion requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
     )
@@ -43,6 +48,13 @@ export async function deleteClientHandler(request, h) {
     if (!client) {
       return clientNotFound(tenantServiceName, clientId)
     }
+
+    // The only record of what the provider was once it's gone
+    audit.target.name = client.clientName
+    audit.details.previous = known({
+      name: client.clientName,
+      client_secret_count: secretCount(client.secrets)
+    })
 
     const clients = await listClients(tenantServiceName)
 

@@ -20,6 +20,8 @@ import {
 } from '#/routes/handlers/common.js'
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { startAudit } from '#/plugins/audit.js'
 
 const logger = createLogger()
 
@@ -37,6 +39,10 @@ export async function createClientHandler(request, h) {
       payload,
       params: { tenantServiceName }
     } = request
+    // The name asked for, which shows even when nothing was created
+    const audit = startAudit(request, AuditAction.CREATED, {
+      name: payload.clientName
+    })
     // Names are unique ignoring case. CDP still skips an existing name
     const existingClients = await listClients(tenantServiceName)
 
@@ -81,6 +87,9 @@ export async function createClientHandler(request, h) {
       logger.error("CDP's create response doesn't include the client")
       return badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown')
     }
+
+    audit.target.id = createdClient.clientId
+    audit.details.new = { name: createdClient.clientName }
 
     const trySaveCreatedClient = async (secrets) => {
       try {

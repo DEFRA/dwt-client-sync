@@ -15,6 +15,9 @@ import {
 } from '#/routes/handlers/common.js'
 import { purgeOldSecret } from '#/services/client-purge.js'
 import { findClient, saveClient } from '#/services/clients.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, olderSecretId, secretCount } from '#/domain/audit-details.js'
+import { startAudit } from '#/plugins/audit.js'
 
 const logger = createLogger()
 const HTTP_STATUS_CODES = {
@@ -35,6 +38,9 @@ export async function purgeClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = startAudit(request, AuditAction.SECRET_REMOVED, {
+      id: clientId
+    })
 
     logger.info(
       `Old client secret purge requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -46,6 +52,12 @@ export async function purgeClientHandler(request, h) {
     if (!client) {
       return clientNotFound(tenantServiceName, clientId)
     }
+
+    audit.target.name = client.clientName
+    audit.details.previous = known({
+      client_secret_count: secretCount(client.secrets),
+      secret_ref: olderSecretId(client.secrets)
+    })
 
     const outcome = await purgeOldSecret(tenantServiceName, client)
 
@@ -60,6 +72,7 @@ export async function purgeClientHandler(request, h) {
         tenantServiceName,
         clientId
       )
+      audit.details.new = known({ client_secret_count: secretCount(secrets) })
       await saveClient(
         db,
         toClientRecord({ ...client, secrets }, tenantServiceName)

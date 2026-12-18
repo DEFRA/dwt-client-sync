@@ -1,0 +1,472 @@
+import { Collection } from 'mongodb'
+
+const mockLogger = {
+  info: vi.fn(),
+  error: vi.fn(),
+  debug: vi.fn(),
+  warn: vi.fn()
+}
+
+vi.mock('#/common/helpers/logging/logger.js', () => ({
+  createLogger: () => mockLogger
+}))
+
+const { MockCdpError } = vi.hoisted(() => ({
+  MockCdpError: class extends Error {
+    constructor(message, { outcomeUnknown }) {
+      super(message)
+      this.outcomeUnknown = outcomeUnknown
+    }
+  }
+}))
+
+vi.mock('#/common/helpers/cognito-client.js', () => ({
+  allCognitoCredentials: vi.fn().mockResolvedValue([]),
+  createCognitoCredential: vi.fn(),
+  rotateCognitoCredential: vi.fn(),
+  purgeCognitoCredential: vi.fn(),
+  deleteCognitoCredential: vi.fn(),
+  getCognitoCredential: vi.fn(),
+  CdpError: MockCdpError
+}))
+
+vi.mock('#/services/client-directory.js', () => ({
+  listClients: vi.fn().mockResolvedValue([])
+}))
+
+const adminUi = 'digital-waste-tracking-admin-ui'
+const tenantServiceName = 'waste-movement-external-api'
+const clientId = 'client_1'
+const clientName = 'Acme_Waste'
+const oldSecret = { id: 'secret-old', createdAt: '2026-09-01T10:00:00Z' }
+const newerSecret = { id: 'secret-newer', createdAt: '2026-10-01T10:00:00Z' }
+const newSecret = { id: 'secret-new', createdAt: '2026-12-18T10:00:00Z' }
+const secretValue = 'the-new-secret-value'
+
+const user = {
+  id: 'jo.bloggs@defra.onmicrosoft.com',
+  name: 'Jo Bloggs',
+  roles: ['credentials.admin', 'reports.viewer'],
+  userAgent: 'Mozilla/5.0 (Macintosh) Safari/605.1.15'
+}
+
+/**
+ * @param {object} value - What to put in the header
+ * @returns {string} The x-dwt-actor header, as the admin UI sends it
+ */
+const actorHeader = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url')
+
+const asCaller = (username) => ({
+  strategy: 'basic',
+  credentials: { username }
+})
+
+describe('Audit events for the write endpoints', () => {
+  let server
+  let cognito
+  let listClients
+  let replaceService
+
+  beforeAll(async () => {
+    cognito = await import('#/common/helpers/cognito-client.js')
+    ;({ listClients } = await import('#/services/client-directory.js'))
+    replaceService = await import('#/services/client-replace.js')
+    const { createServer } = await import('#/server.js')
+
+    server = await createServer()
+    await server.initialize()
+  })
+
+  afterAll(async () => {
+    await server.stop()
+  })
+
+  beforeEach(async () => {
+    await server.db.collection('clients').deleteMany({})
+    await server.db.collection('audit-events').deleteMany({})
+    await server.db.collection('clients').insertOne({
+      clientId,
+      clientName,
+      tenantServiceName,
+      secrets: [oldSecret, newerSecret]
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const auditEvents = () =>
+    server.db
+      .collection('audit-events')
+      .find({}, { projection: { _id: 0 } })
+      .toArray()
+
+  const onlyEvent = async () => {
+    const events = await auditEvents()
+    expect(events).toHaveLength(1)
+    return events[0]
+  }
+
+  const inject = ({ method = 'POST', path = '', payload, headers } = {}) =>
+    server.inject({
+      method,
+      url: `/clients/${tenantServiceName}${path}`,
+      auth: asCaller(adminUi),
+      headers: { 'x-dwt-actor': actorHeader(user), ...headers },
+      payload
+    })
+
+  describe('adding a secret (rotate)', () => {
+    beforeEach(() => {
+      cognito.rotateCognitoCredential.mockResolvedValue([
+        { clientId, clientName, clientSecret: secretValue }
+      ])
+      cognito.getCognitoCredential.mockResolvedValue({
+        secrets: [newerSecret, newSecret]
+      })
+    })
+
+    it('records who added which secret, and the counts either side', async () => {
+      const response = await inject({ path: `/${clientId}/rotate` })
+
+      expect(response.statusCode).toBe(200)
+      const event = await onlyEvent()
+
+      expect(event).toStrictEqual({
+        event_id: expect.stringMatching(/^[\da-f-]{36}$/),
+        version: 1,
+        occurred_at: expect.any(Date),
+        action: 'credential.secret_added',
+        outcome: 'success',
+        scope: { software_provider: { id: clientId, name: clientName } },
+        actor: {
+          type: 'service_team_user',
+          id: user.id,
+          name: user.name,
+          role: 'credentials.admin, reports.viewer'
+        },
+        target: { type: 'credential', id: clientId, name: clientName },
+        context: {
+          service_name: 'dwt-client-sync',
+          environment: 'local',
+          service_version: null,
+          ip_address: null,
+          user_agent: user.userAgent,
+          trace_id: null
+        },
+        details: {
+          previous: { client_secret_count: 2 },
+          new: { client_secret_count: 2, secret_ref: newSecret.id }
+        }
+      })
+    })
+
+    it('never stores the secret', async () => {
+      await inject({ path: `/${clientId}/rotate` })
+
+      expect(JSON.stringify(await auditEvents())).not.toContain(secretValue)
+    })
+
+    it('records an unknown outcome, with the reason, when CDP may have rotated', async () => {
+      cognito.rotateCognitoCredential.mockRejectedValue(
+        new MockCdpError('timed out', { outcomeUnknown: true })
+      )
+
+      const response = await inject({ path: `/${clientId}/rotate` })
+
+      expect(response.statusCode).toBe(502)
+      const event = await onlyEvent()
+      expect(event.outcome).toBe('unknown')
+      expect(event.reason).toMatch(/^Rotation outcome unknown/)
+      expect(event.details).toStrictEqual({
+        previous: { client_secret_count: 2 },
+        new: {}
+      })
+    })
+
+    it('records a failure for a client it does not have', async () => {
+      const response = await inject({ path: '/someone_else/rotate' })
+
+      expect(response.statusCode).toBe(404)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.secret_added',
+        outcome: 'failure',
+        target: { type: 'credential', id: 'someone_else', name: null }
+      })
+      expect(event.reason).toMatch(/not found/)
+    })
+  })
+
+  describe('removing an old secret (purge)', () => {
+    it('records which secret went, and how many are left', async () => {
+      cognito.purgeCognitoCredential.mockResolvedValue([
+        { clientId, clientName }
+      ])
+      cognito.getCognitoCredential.mockResolvedValue({ secrets: [newerSecret] })
+
+      const response = await inject({ path: `/${clientId}/purge` })
+
+      expect(response.statusCode).toBe(204)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.secret_removed',
+        outcome: 'success',
+        details: {
+          previous: { client_secret_count: 2, secret_ref: oldSecret.id },
+          new: { client_secret_count: 1 }
+        }
+      })
+    })
+  })
+
+  describe('replacing a secret', () => {
+    it('records the old secrets and the new one', async () => {
+      const { ReplaceOutcome } = await import('#/domain/client-secrets.js')
+      vi.spyOn(replaceService, 'replaceSecret').mockResolvedValue({
+        outcome: ReplaceOutcome.REPLACED,
+        rotatedClient: { clientId, clientName, clientSecret: secretValue }
+      })
+      cognito.getCognitoCredential.mockResolvedValue({ secrets: [newSecret] })
+
+      const response = await inject({ path: `/${clientId}/replace` })
+
+      expect(response.statusCode).toBe(200)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.secret_replaced',
+        outcome: 'success',
+        details: {
+          previous: { secret_ref: newerSecret.id },
+          new: { secret_ref: newSecret.id }
+        }
+      })
+    })
+
+    it('records a failure when the old secret was kept', async () => {
+      const { ReplaceOutcome } = await import('#/domain/client-secrets.js')
+      vi.spyOn(replaceService, 'replaceSecret').mockResolvedValue({
+        outcome: ReplaceOutcome.OLD_SECRET_KEPT,
+        rotatedClient: { clientId, clientName, clientSecret: secretValue }
+      })
+      cognito.getCognitoCredential.mockResolvedValue({
+        secrets: [oldSecret, newSecret]
+      })
+
+      const response = await inject({ path: `/${clientId}/replace` })
+
+      expect(response.statusCode).toBe(502)
+      const event = await onlyEvent()
+      expect(event.outcome).toBe('failure')
+      expect(JSON.stringify(event)).not.toContain(secretValue)
+    })
+  })
+
+  describe('deleting', () => {
+    it('records what the provider was before it went', async () => {
+      listClients.mockResolvedValue([{ clientId, clientName }])
+      cognito.deleteCognitoCredential.mockResolvedValue()
+
+      const response = await inject({ method: 'DELETE', path: `/${clientId}` })
+
+      expect(response.statusCode).toBe(204)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.deleted',
+        outcome: 'success',
+        target: { id: clientId, name: clientName },
+        details: {
+          previous: { name: clientName, client_secret_count: 2 },
+          new: {}
+        }
+      })
+    })
+
+    it('records a failure when another client has the same name', async () => {
+      listClients.mockResolvedValue([
+        { clientId, clientName },
+        { clientId: 'client_2', clientName }
+      ])
+
+      const response = await inject({ method: 'DELETE', path: `/${clientId}` })
+
+      expect(response.statusCode).toBe(409)
+      // Nothing changed, so the state after is the state before
+      expect(await onlyEvent()).toMatchObject({
+        outcome: 'failure',
+        reason: 'Another client has the same name, so nothing was deleted',
+        details: {
+          previous: { name: clientName, client_secret_count: 2 },
+          new: { name: clientName, client_secret_count: 2 }
+        }
+      })
+    })
+  })
+
+  describe('creating', () => {
+    const payload = { clientName: 'New_Provider' }
+
+    beforeEach(() => {
+      listClients.mockResolvedValue([])
+    })
+
+    it('records the new client and the name asked for', async () => {
+      cognito.createCognitoCredential.mockResolvedValue([
+        {
+          clientId: 'client_new',
+          clientName: 'New_Provider',
+          clientSecret: secretValue
+        }
+      ])
+      cognito.getCognitoCredential.mockResolvedValue({ secrets: [newSecret] })
+
+      const response = await inject({ payload })
+
+      expect(response.statusCode).toBe(200)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.created',
+        outcome: 'success',
+        scope: {
+          software_provider: { id: 'client_new', name: 'New_Provider' }
+        },
+        target: { id: 'client_new', name: 'New_Provider' },
+        details: { previous: {}, new: { name: 'New_Provider' } }
+      })
+      expect(JSON.stringify(event)).not.toContain(secretValue)
+    })
+
+    it('records a failure without a client id when CDP refuses', async () => {
+      cognito.createCognitoCredential.mockRejectedValue(
+        new MockCdpError('refused', { outcomeUnknown: false })
+      )
+
+      const response = await inject({ payload })
+
+      expect(response.statusCode).toBe(502)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        outcome: 'failure',
+        target: { id: null, name: 'New_Provider' },
+        details: { previous: {}, new: {} }
+      })
+    })
+
+    it('records nothing for a request that fails validation', async () => {
+      const response = await inject({ payload: { clientName: 'no spaces' } })
+
+      expect(response.statusCode).toBe(400)
+      expect(await auditEvents()).toStrictEqual([])
+    })
+  })
+
+  describe('who the actor is', () => {
+    beforeEach(() => {
+      cognito.purgeCognitoCredential.mockResolvedValue([
+        { clientId, clientName }
+      ])
+      cognito.getCognitoCredential.mockResolvedValue({ secrets: [newerSecret] })
+    })
+
+    const purgeAs = (caller, headers) =>
+      server.inject({
+        method: 'POST',
+        url: `/clients/${tenantServiceName}/${clientId}/purge`,
+        auth: asCaller(caller),
+        headers
+      })
+
+    it('ignores the header from any other service, which is recorded as the actor', async () => {
+      await purgeAs('waste-movement-external-api', {
+        'x-dwt-actor': actorHeader(user)
+      })
+
+      const event = await onlyEvent()
+      expect(event.actor).toStrictEqual({
+        type: 'system',
+        id: 'waste-movement-external-api',
+        name: 'waste-movement-external-api',
+        role: null
+      })
+      expect(event.context.user_agent).toBeNull()
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        'Ignored the x-dwt-actor header from waste-movement-external-api'
+      )
+    })
+
+    it('records the admin UI itself when it names no user', async () => {
+      await purgeAs(adminUi)
+
+      expect((await onlyEvent()).actor).toStrictEqual({
+        type: 'system',
+        id: adminUi,
+        name: adminUi,
+        role: null
+      })
+    })
+
+    it.each([
+      ['not base64 JSON', '%%%'],
+      ['without an id', actorHeader({ name: 'Jo' })]
+    ])('ignores a header that is %s', async (_, header) => {
+      await purgeAs(adminUi, { 'x-dwt-actor': header })
+
+      expect((await onlyEvent()).actor.type).toBe('system')
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        `Ignored an unreadable x-dwt-actor header from ${adminUi}`
+      )
+    })
+
+    it('records no role when the user has none', async () => {
+      await purgeAs(adminUi, {
+        'x-dwt-actor': actorHeader({ ...user, roles: [] })
+      })
+
+      expect((await onlyEvent()).actor.role).toBeNull()
+    })
+  })
+
+  describe('when the event cannot be stored', () => {
+    it('still succeeds, and logs the failure', async () => {
+      cognito.purgeCognitoCredential.mockResolvedValue([
+        { clientId, clientName }
+      ])
+      cognito.getCognitoCredential.mockResolvedValue({ secrets: [newerSecret] })
+      vi.spyOn(Collection.prototype, 'insertOne').mockRejectedValueOnce(
+        new Error('Mongo down')
+      )
+
+      const response = await inject({ path: `/${clientId}/purge` })
+
+      expect(response.statusCode).toBe(204)
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^Failed to store audit event [\da-f-]{36} \(credential\.secret_removed, success, client client_1\): Mongo down$/
+        )
+      )
+    })
+  })
+
+  it('records nothing for a sync', async () => {
+    await server.inject({
+      method: 'POST',
+      url: '/clients/sync',
+      auth: asCaller(adminUi)
+    })
+
+    expect(await auditEvents()).toStrictEqual([])
+  })
+
+  it('refuses a second event with the same id', async () => {
+    const event = { event_id: 'same', occurred_at: new Date() }
+    const collection = server.db.collection('audit-events')
+
+    await collection.insertOne({ ...event })
+
+    await expect(collection.insertOne({ ...event })).rejects.toThrow(
+      /duplicate key/
+    )
+  })
+})
