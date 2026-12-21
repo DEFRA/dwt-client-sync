@@ -71,8 +71,15 @@ export const config = convict({
     redact: {
       doc: 'Log paths to redact',
       format: Array,
+      // x-dwt-actor names the admin UI's signed-in user, which belongs in the
+      // audit events, not in every request's log line
       default: isProduction
-        ? ['req.headers.authorization', 'req.headers.cookie', 'res.headers']
+        ? [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'req.headers["x-dwt-actor"]',
+            'res.headers'
+          ]
         : ['req', 'res', 'responseTime']
     }
   },
