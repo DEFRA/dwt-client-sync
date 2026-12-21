@@ -9,7 +9,7 @@ import { isRotateOutcome, ReplaceOutcome } from '#/domain/client-secrets.js'
 import { toClientCredentialsResponse } from '#/models/client-mapper.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, newestSecretId } from '#/domain/audit-details.js'
-import { startAudit } from '#/routes/handlers/audit.js'
+import { attachAuditRecord } from '#/routes/handlers/audit.js'
 import {
   badGateway,
   cdpFailed,
@@ -35,7 +35,7 @@ export async function replaceClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
-    const audit = startAudit(request, AuditAction.SECRET_REPLACED, {
+    const audit = attachAuditRecord(request, AuditAction.SECRET_REPLACED, {
       id: clientId
     })
 

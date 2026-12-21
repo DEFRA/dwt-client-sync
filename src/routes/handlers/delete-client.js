@@ -16,7 +16,7 @@ import { listClients } from '#/services/client-directory.js'
 import { findClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, secretCount } from '#/domain/audit-details.js'
-import { startAudit } from '#/routes/handlers/audit.js'
+import { attachAuditRecord } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 
@@ -37,7 +37,9 @@ export async function deleteClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
-    const audit = startAudit(request, AuditAction.DELETED, { id: clientId })
+    const audit = attachAuditRecord(request, AuditAction.DELETED, {
+      id: clientId
+    })
 
     logger.info(
       `Client deletion requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`

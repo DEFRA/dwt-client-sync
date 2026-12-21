@@ -23,15 +23,16 @@ const logger = createLogger()
  */
 
 /**
- * Starts the audit record for a handler's action. The handler fills in the
- * record it returns as it learns more.
+ * Attaches an audit record for a handler's action to the request, for
+ * audited() to store once the handler has its response. Records nothing by
+ * itself. The handler fills in the record it returns as it learns more.
  * @param {import('@hapi/hapi').Request} request - The request
  * @param {string} action - One of AuditAction
  * @param {Partial<import('#/domain/audit-event.js').AuditTarget>} target - The
  * client, as far as it's known
  * @returns {Required<AuditRecord>} The record
  */
-export function startAudit(request, action, target) {
+export function attachAuditRecord(request, action, target) {
   const record = {
     action,
     target: { id: null, name: null, ...target },

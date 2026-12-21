@@ -21,7 +21,7 @@ import {
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
 import { AuditAction } from '#/domain/audit-event.js'
-import { startAudit } from '#/routes/handlers/audit.js'
+import { attachAuditRecord } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 
@@ -75,7 +75,7 @@ export async function createClientHandler(request, h) {
       params: { tenantServiceName }
     } = request
     // The name asked for, which shows even when nothing was created
-    const audit = startAudit(request, AuditAction.CREATED, {
+    const audit = attachAuditRecord(request, AuditAction.CREATED, {
       name: payload.clientName
     })
     // Names are unique ignoring case. CDP still skips an existing name

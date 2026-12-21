@@ -10,7 +10,7 @@ vi.mock('#/services/audit-events.js', () => ({
   recordAuditEvent: vi.fn()
 }))
 
-const { audited, startAudit } = await import('./audit.js')
+const { audited, attachAuditRecord } = await import('./audit.js')
 const { recordAuditEvent } = await import('#/services/audit-events.js')
 
 const request = () => ({
@@ -31,7 +31,9 @@ describe('audited', () => {
   it('records an unknown outcome, and rethrows, when the handler throws after asking CDP', async () => {
     const error = new Error('bug')
     const handler = audited(async (req) => {
-      startAudit(req, 'credential.deleted', { id: 'client_1' }).cdpAsked = true
+      attachAuditRecord(req, 'credential.deleted', {
+        id: 'client_1'
+      }).cdpAsked = true
       throw error
     })
 
@@ -42,9 +44,9 @@ describe('audited', () => {
     )
   })
 
-  it("records a thrown Boom's own message", async () => {
+  it('records a failure, with its message as the reason, when the handler throws a 4xx', async () => {
     const handler = audited(async (req) => {
-      startAudit(req, 'credential.deleted', { id: 'client_1' })
+      attachAuditRecord(req, 'credential.deleted', { id: 'client_1' })
       throw Boom.conflict('Taken')
     })
 
