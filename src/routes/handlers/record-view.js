@@ -9,6 +9,8 @@ import { findClient } from '#/services/clients.js'
 
 const logger = createLogger()
 
+const NO_CONTENT = 204
+
 // Cognito's secret ids are short; this only stops anything absurd being stored
 const MAX_SECRET_ID_LENGTH = 128
 
@@ -52,10 +54,11 @@ function secretIdOf(request) {
  */
 export function recordViewHandler(action) {
   return async function (request, h) {
-    const {
-      db,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db } = request
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
 
     if (actorOf(request).actor.type !== 'service_team_user') {
       return Boom.badRequest('A view is only recorded for a signed-in user')
@@ -87,6 +90,6 @@ export function recordViewHandler(action) {
       audit.details.new = { secret_ref: secretIdOf(request) }
     }
 
-    return h.response().code(204)
+    return h.response().code(NO_CONTENT)
   }
 }
