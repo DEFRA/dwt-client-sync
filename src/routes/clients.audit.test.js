@@ -540,15 +540,28 @@ describe('Audit events', () => {
       })
     })
 
-    it('refuses a secret id that is not a string', async () => {
-      const response = await inject({
-        path: `/${clientId}/secret-viewed`,
-        payload: { secretId: 42 }
-      })
+    it.each([
+      { name: 'not a string', payload: { secretId: 42 } },
+      { name: 'too long', payload: { secretId: 'x'.repeat(129) } },
+      {
+        name: 'sent with another field',
+        payload: { secretId: newSecret.id, extra: true },
+        secretRef: newSecret.id
+      }
+    ])(
+      'records a secret view when its secret id is $name',
+      async ({ payload, secretRef = null }) => {
+        const response = await inject({
+          path: `/${clientId}/secret-viewed`,
+          payload
+        })
 
-      expect(response.statusCode).toBe(400)
-      expect(await auditEvents()).toHaveLength(0)
-    })
+        expect(response.statusCode).toBe(204)
+        expect(await onlyEvent()).toMatchObject({
+          details: { new: { secret_ref: secretRef } }
+        })
+      }
+    )
 
     // A secret is shown even when saving its new client failed
     it('records a secret view of a client that is not stored, without its name', async () => {

@@ -47,7 +47,7 @@ export const DELETE_OUTCOME_UNKNOWN_MESSAGE =
  * their `no-store` cache setting
  * @param {string} message - What went wrong, for the caller
  * @param {'success' | 'failure' | 'unknown'} outcome - Whether the change happened
- * @param {{ clientId?: string, clientName?: string, clientSecret?: string }} [details]
+ * @param {{ clientId?: string, clientName?: string, clientSecret?: string, secretId?: string | null }} [details]
  * - Which client, when it's known, and its new credentials when they'd otherwise be lost
  * @returns {Boom.Boom} The 502
  */
