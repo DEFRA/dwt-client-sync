@@ -136,7 +136,10 @@ still succeeds, and the whole event is logged as an error.
 
 Views are recorded too, when the admin UI calls `viewed` after showing a user a
 client, or `secret-viewed` after showing them its new secret. Both need the
-user's header. A secret view records the client's newest secret as the one seen.
+user's header. A secret view names the secret by the `secretId` create, rotate
+and replace return with it, sent back as `{ "secretId": "<id>" }`, and is
+recorded even for a client that isn't stored. A client view of one that isn't
+stored gets a 404, and nothing is recorded.
 
 The admin UI says which of its users acted in an `x-dwt-actor` header: base64url
 JSON of `{ "id": "<Entra username>", "name": "<display name>", "roles": ["<role>"], "userAgent": "<browser user agent>" }`.

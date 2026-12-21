@@ -74,7 +74,9 @@ export async function rotateClientHandler(request, h) {
     })
 
     // Only time the new secret is available, so it must be returned
-    return h.response(toClientCredentialsResponse(rotatedClient))
+    return h.response(
+      toClientCredentialsResponse(rotatedClient, newestSecretId(secrets))
+    )
   } catch (err) {
     logger.error(err.message)
 

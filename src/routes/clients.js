@@ -25,6 +25,9 @@ const clientParamsSchema = Joi.object({
     .required()
 })
 
+// Cognito's secret ids are short; this only stops anything absurd being stored
+const MAX_SECRET_ID_LENGTH = 128
+
 const checkTenantService = {
   method: (request, h) => {
     const { tenantServiceName } = request.params
@@ -142,7 +145,12 @@ export const clients = [
     path: '/clients/{tenantServiceName}/{clientId}/secret-viewed',
     options: {
       validate: {
-        params: clientParamsSchema
+        params: clientParamsSchema,
+        // The id create, rotate or replace returned with the secret. Null or
+        // left out when it wasn't known
+        payload: Joi.object({
+          secretId: Joi.string().max(MAX_SECRET_ID_LENGTH).allow(null)
+        }).allow(null)
       },
       pre: [checkTenantService]
     },

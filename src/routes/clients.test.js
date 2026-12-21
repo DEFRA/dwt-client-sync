@@ -583,6 +583,7 @@ describe('POST Clients', () => {
     const response = await createClient()
 
     expect(JSON.parse(response.payload)).toStrictEqual({
+      secretId: 'secret-1',
       clientName: 'goodName1-_.',
       clientId: 'my_client_id',
       clientSecret: 'my_client_secret'
@@ -631,6 +632,7 @@ describe('POST Clients', () => {
 
     expect(response.statusCode).toBe(200)
     expect(JSON.parse(response.payload)).toStrictEqual({
+      secretId: 'secret-1',
       clientName: 'goodName1-_.',
       clientId: 'my_client_id',
       clientSecret: 'my_client_secret'
@@ -730,11 +732,16 @@ describe('POST Clients rotate', () => {
     vi.restoreAllMocks()
   })
 
-  it('returns the rotated credentials', async () => {
+  it("returns the rotated credentials, with the new secret's id", async () => {
+    getCognitoCredential.mockResolvedValue({ secrets: [{ id: 'secret-1' }] })
+
     const response = await server.inject({ method: 'POST', url, auth })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toStrictEqual(rotatedCredentials)
+    expect(JSON.parse(response.payload)).toStrictEqual({
+      ...rotatedCredentials,
+      secretId: 'secret-1'
+    })
     expect(rotateCognitoCredential).toHaveBeenCalledWith(
       tenantServiceName,
       'Test_Client'
@@ -748,7 +755,10 @@ describe('POST Clients rotate', () => {
     const response = await server.inject({ method: 'POST', url, auth })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toStrictEqual(rotatedCredentials)
+    expect(JSON.parse(response.payload)).toStrictEqual({
+      ...rotatedCredentials,
+      secretId: null
+    })
     expect(clientService.saveClient).not.toHaveBeenCalled()
   })
 
@@ -761,7 +771,10 @@ describe('POST Clients rotate', () => {
     const response = await server.inject({ method: 'POST', url, auth })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toStrictEqual(rotatedCredentials)
+    expect(JSON.parse(response.payload)).toStrictEqual({
+      ...rotatedCredentials,
+      secretId: 'secret-1'
+    })
     expect(mockLogger.error).toHaveBeenCalledWith(
       'Saving rotated client failed: Mongo down'
     )
@@ -789,7 +802,10 @@ describe('POST Clients rotate', () => {
 
     const response = await server.inject({ method: 'POST', url, auth })
 
-    expect(JSON.parse(response.payload)).toStrictEqual(rotatedCredentials)
+    expect(JSON.parse(response.payload)).toStrictEqual({
+      ...rotatedCredentials,
+      secretId: 'secret_id'
+    })
   })
 
   it('returns a 404 error without rotating when the client is not stored', async () => {
@@ -825,7 +841,10 @@ describe('POST Clients rotate', () => {
     const response = await server.inject({ method: 'POST', url, auth })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toStrictEqual(rotatedCredentials)
+    expect(JSON.parse(response.payload)).toStrictEqual({
+      ...rotatedCredentials,
+      secretId: 'secret_id'
+    })
     expect(mockLogger.warn).toHaveBeenCalledWith(
       `Rotating client ${clientId} also rotated 1 other client(s) with the same name`
     )
@@ -1168,7 +1187,10 @@ describe('POST Clients replace', () => {
     const response = await inject()
 
     expect(response.statusCode).toBe(200)
-    expect(payload(response)).toStrictEqual(newCredentials)
+    expect(payload(response)).toStrictEqual({
+      ...newCredentials,
+      secretId: 'new_secret_id'
+    })
     expect(replaceService.replaceSecret).toHaveBeenCalledWith(
       tenantServiceName,
       storedClient,
@@ -1209,6 +1231,7 @@ describe('POST Clients replace', () => {
         statusCode: 502,
         error: 'Bad Gateway',
         ...newCredentials,
+        secretId: 'new_secret_id',
         message:
           'A new secret was issued, but the old secret may still be active. Purge the old secret to finish replacing it.',
         outcome

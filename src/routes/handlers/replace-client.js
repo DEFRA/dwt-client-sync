@@ -84,7 +84,10 @@ export async function replaceClientHandler(request, h) {
     // is never the state before. Null when its id isn't known
     audit.details.new = { secret_ref: newestSecretId(secrets) ?? null }
 
-    const credentials = toClientCredentialsResponse(rotatedClient)
+    const credentials = toClientCredentialsResponse(
+      rotatedClient,
+      newestSecretId(secrets)
+    )
 
     // The purge didn't confirm the old secret is gone. The new secret can't be
     // fetched again, so it's returned with the error

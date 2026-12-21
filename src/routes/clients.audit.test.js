@@ -516,8 +516,11 @@ describe('Audit events', () => {
       expect(await auditEvents()).toHaveLength(2)
     })
 
-    it('records which secret was seen, as the newest', async () => {
-      const response = await inject({ path: `/${clientId}/secret-viewed` })
+    it('records which secret was seen, by the id the admin UI sends', async () => {
+      const response = await inject({
+        path: `/${clientId}/secret-viewed`,
+        payload: { secretId: newSecret.id }
+      })
 
       expect(response.statusCode).toBe(204)
       expect(await onlyEvent()).toMatchObject({
@@ -525,21 +528,60 @@ describe('Audit events', () => {
         outcome: 'success',
         actor: { id: user.id },
         target: { id: clientId, name: clientName },
-        details: { previous: {}, new: { secret_ref: newerSecret.id } }
+        details: { previous: {}, new: { secret_ref: newSecret.id } }
       })
     })
 
-    it('records a secret view without a secret when none are stored', async () => {
-      await server.db
-        .collection('clients')
-        .updateOne({ clientId }, { $unset: { secrets: '' } })
-
+    it("records a secret view without a secret when its id isn't known", async () => {
       await inject({ path: `/${clientId}/secret-viewed` })
 
       expect(await onlyEvent()).toMatchObject({
         details: { previous: {}, new: { secret_ref: null } }
       })
     })
+
+    it('refuses a secret id that is not a string', async () => {
+      const response = await inject({
+        path: `/${clientId}/secret-viewed`,
+        payload: { secretId: 42 }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(await auditEvents()).toHaveLength(0)
+    })
+
+    // A secret is shown even when saving its new client failed
+    it('records a secret view of a client that is not stored, without its name', async () => {
+      const response = await inject({
+        path: '/client_unknown/secret-viewed',
+        payload: { secretId: newSecret.id }
+      })
+
+      expect(response.statusCode).toBe(204)
+      expect(await onlyEvent()).toMatchObject({
+        target: { id: 'client_unknown', name: null },
+        details: { new: { secret_ref: newSecret.id } }
+      })
+    })
+
+    it.each(['viewed', 'secret-viewed'])(
+      'still records a %s view, without the name, when looking the client up fails',
+      async (path) => {
+        vi.spyOn(Collection.prototype, 'findOne').mockRejectedValueOnce(
+          new Error('Mongo is down')
+        )
+
+        const response = await inject({ path: `/${clientId}/${path}` })
+
+        expect(response.statusCode).toBe(204)
+        expect(await onlyEvent()).toMatchObject({
+          target: { id: clientId, name: null }
+        })
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Mongo is down')
+        )
+      }
+    )
 
     it.each(['viewed', 'secret-viewed'])(
       'refuses a %s call without a user, and records nothing',
@@ -567,7 +609,7 @@ describe('Audit events', () => {
       expect(await auditEvents()).toHaveLength(0)
     })
 
-    it('records nothing for a client that is not stored', async () => {
+    it('records no client view for a client that is not stored', async () => {
       const response = await inject({ path: '/client_unknown/viewed' })
 
       expect(response.statusCode).toBe(404)

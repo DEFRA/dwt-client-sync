@@ -21,6 +21,7 @@ import {
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
 import { AuditAction } from '#/domain/audit-event.js'
+import { newestSecretId } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
@@ -34,7 +35,8 @@ const logger = createLogger()
  * @param {string} tenantServiceName - The service it's a client of
  * @param {import('#/common/helpers/cognito-client.js').CognitoClient} createdClient
  * - The client, as CDP created it
- * @returns {Promise<void>}
+ * @returns {Promise<import('#/domain/audit-details.js').SecretsMetadata>}
+ * Its secrets' metadata, when CDP gave it
  */
 async function saveCreatedClient(db, tenantServiceName, createdClient) {
   const trySaveCreatedClient = async (secrets) => {
@@ -54,9 +56,11 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
       createdClient.clientId
     )
     await trySaveCreatedClient(secrets)
+    return secrets
   } catch (err) {
     logger.error(`Failed to fetch credential metadata: ${err.message}`)
     await trySaveCreatedClient()
+    return undefined
   }
 }
 
@@ -127,7 +131,11 @@ export async function createClientHandler(request, h) {
     audit.target.id = createdClient.clientId
     audit.details.new = { name: createdClient.clientName }
 
-    await saveCreatedClient(db, tenantServiceName, createdClient)
+    const secrets = await saveCreatedClient(
+      db,
+      tenantServiceName,
+      createdClient
+    )
 
     if (!createdClient.clientSecret) {
       logger.error("CDP's create response has no secret for the client")
@@ -137,7 +145,9 @@ export async function createClientHandler(request, h) {
     }
 
     // Only time the secret is available, so it must be returned
-    return h.response(toClientCredentialsResponse(createdClient))
+    return h.response(
+      toClientCredentialsResponse(createdClient, newestSecretId(secrets))
+    )
   } catch (err) {
     logger.error(err.message)
     return Boom.internal()

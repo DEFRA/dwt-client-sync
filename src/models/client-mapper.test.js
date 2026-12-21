@@ -97,14 +97,22 @@ describe('#toClientResponse', () => {
 })
 
 describe('#toClientCredentialsResponse', () => {
-  it('returns the client with its secret, and nothing else', () => {
+  it("returns the client with its secret and the secret's id, and nothing else", () => {
     expect(
-      toClientCredentialsResponse({ ...cognitoClient, createdAt: 'today' })
+      toClientCredentialsResponse(
+        { ...cognitoClient, createdAt: 'today' },
+        'secret-1'
+      )
     ).toStrictEqual({
       clientId: 'client-1',
       clientName: 'Client_One',
-      clientSecret: 'secret'
+      clientSecret: 'secret',
+      secretId: 'secret-1'
     })
+  })
+
+  it("returns a null secret id when it isn't known", () => {
+    expect(toClientCredentialsResponse(cognitoClient).secretId).toBeNull()
   })
 })
 
