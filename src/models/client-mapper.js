@@ -20,8 +20,6 @@
  * @property {string} clientId - Cognito's id for the client
  * @property {string} clientName - The name it was created with
  * @property {string} clientSecret - The new secret, which can't be fetched again
- * @property {string | null} secretId - The new secret's id, for the admin UI to
- * say which secret it showed. Null when it isn't known
  */
 
 /**
@@ -56,12 +54,12 @@ export function toClientResponse({
 
 /**
  * @param {CognitoClient} client - The client, with the secret it was just given
- * @param {string | undefined} [secretId] - The new secret's id, when known
  * @returns {ClientCredentialsResponse} Its id, name and new secret
  */
-export function toClientCredentialsResponse(
-  { clientId, clientName, clientSecret },
-  secretId
-) {
-  return { clientId, clientName, clientSecret, secretId: secretId ?? null }
+export function toClientCredentialsResponse({
+  clientId,
+  clientName,
+  clientSecret
+}) {
+  return { clientId, clientName, clientSecret }
 }

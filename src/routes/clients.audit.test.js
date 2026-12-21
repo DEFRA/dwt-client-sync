@@ -516,64 +516,27 @@ describe('Audit events', () => {
       expect(await auditEvents()).toHaveLength(2)
     })
 
-    it('records which secret was seen, by the id the admin UI sends', async () => {
-      const response = await inject({
-        path: `/${clientId}/secret-viewed`,
-        payload: { secretId: newSecret.id }
-      })
+    it("records who was shown which client's new secret", async () => {
+      const response = await inject({ path: `/${clientId}/secret-viewed` })
 
       expect(response.statusCode).toBe(204)
       expect(await onlyEvent()).toMatchObject({
         action: 'credential.secret_viewed',
         outcome: 'success',
-        actor: { id: user.id },
+        actor: { type: 'service_team_user', id: user.id },
         target: { id: clientId, name: clientName },
-        details: { previous: {}, new: { secret_ref: newSecret.id } }
+        details: { previous: {}, new: {} }
       })
     })
-
-    it("records a secret view without a secret when its id isn't known", async () => {
-      await inject({ path: `/${clientId}/secret-viewed` })
-
-      expect(await onlyEvent()).toMatchObject({
-        details: { previous: {}, new: { secret_ref: null } }
-      })
-    })
-
-    it.each([
-      { name: 'not a string', payload: { secretId: 42 } },
-      { name: 'too long', payload: { secretId: 'x'.repeat(129) } },
-      {
-        name: 'sent with another field',
-        payload: { secretId: newSecret.id, extra: true },
-        secretRef: newSecret.id
-      }
-    ])(
-      'records a secret view when its secret id is $name',
-      async ({ payload, secretRef = null }) => {
-        const response = await inject({
-          path: `/${clientId}/secret-viewed`,
-          payload
-        })
-
-        expect(response.statusCode).toBe(204)
-        expect(await onlyEvent()).toMatchObject({
-          details: { new: { secret_ref: secretRef } }
-        })
-      }
-    )
 
     // A secret is shown even when saving its new client failed
     it('records a secret view of a client that is not stored, without its name', async () => {
-      const response = await inject({
-        path: '/client_unknown/secret-viewed',
-        payload: { secretId: newSecret.id }
-      })
+      const response = await inject({ path: '/client_unknown/secret-viewed' })
 
       expect(response.statusCode).toBe(204)
       expect(await onlyEvent()).toMatchObject({
-        target: { id: 'client_unknown', name: null },
-        details: { new: { secret_ref: newSecret.id } }
+        action: 'credential.secret_viewed',
+        target: { id: 'client_unknown', name: null }
       })
     })
 
