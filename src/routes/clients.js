@@ -141,8 +141,6 @@ export const clients = [
     method: 'POST',
     path: '/clients/{tenantServiceName}/{clientId}/secret-viewed',
     options: {
-      // The payload isn't validated: a secret view is recorded whatever it
-      // holds, and record-view.js only takes a secretId it can use
       validate: {
         params: clientParamsSchema
       },

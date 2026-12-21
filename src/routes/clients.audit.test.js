@@ -500,13 +500,15 @@ describe('Audit events', () => {
       const response = await inject({ path: `/${clientId}/viewed` })
 
       expect(response.statusCode).toBe(204)
-      expect(await onlyEvent()).toMatchObject({
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
         action: 'credential.viewed',
         outcome: 'success',
         actor: { type: 'service_team_user', id: user.id, name: user.name },
-        target: { type: 'credential', id: clientId, name: clientName },
-        details: { previous: {}, new: {} }
+        target: { type: 'credential', id: clientId, name: clientName }
       })
+      // Nothing changes state, so there's nothing to record but who looked
+      expect(event.details).toStrictEqual({ previous: {}, new: {} })
     })
 
     it('records every view, even straight after another', async () => {
@@ -520,13 +522,15 @@ describe('Audit events', () => {
       const response = await inject({ path: `/${clientId}/secret-viewed` })
 
       expect(response.statusCode).toBe(204)
-      expect(await onlyEvent()).toMatchObject({
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
         action: 'credential.secret_viewed',
         outcome: 'success',
         actor: { type: 'service_team_user', id: user.id },
-        target: { id: clientId, name: clientName },
-        details: { previous: {}, new: {} }
+        target: { id: clientId, name: clientName }
       })
+      // Nothing changes state, so there's nothing to record but who looked
+      expect(event.details).toStrictEqual({ previous: {}, new: {} })
     })
 
     // A secret is shown even when saving its new client failed

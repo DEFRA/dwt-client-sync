@@ -15,8 +15,8 @@ const NO_CONTENT = 204
  * POST /clients/{tenantServiceName}/{clientId}/viewed, and /secret-viewed:
  * records that the admin UI's signed-in user viewed a client, or was shown
  * its new secret. The admin UI shows what it fetched itself, then says so
- * here, as nothing else tells Client Sync it was seen. Refused with a 400 without a user to name, as a
- * view only matters for who looked.
+ * here, as nothing else tells Client Sync it was seen. Refused with a 400
+ * without a user to name, as a view only matters for who looked.
  *
  * A client view is refused with a 404 for a client that isn't stored, as
  * the admin UI only shows stored clients. A secret is shown even when saving
