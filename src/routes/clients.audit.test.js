@@ -62,7 +62,7 @@ const asCaller = (username) => ({
   credentials: { username }
 })
 
-describe('Audit events for the write endpoints', () => {
+describe('Audit events', () => {
   let server
   let cognito
   let listClients
@@ -492,6 +492,86 @@ describe('Audit events for the write endpoints', () => {
 
       expect(response.statusCode).toBe(400)
       expect(await auditEvents()).toStrictEqual([])
+    })
+  })
+
+  describe('viewing', () => {
+    it('records who viewed which client', async () => {
+      const response = await inject({ path: `/${clientId}/viewed` })
+
+      expect(response.statusCode).toBe(204)
+      expect(await onlyEvent()).toMatchObject({
+        action: 'credential.viewed',
+        outcome: 'success',
+        actor: { type: 'service_team_user', id: user.id, name: user.name },
+        target: { type: 'credential', id: clientId, name: clientName },
+        details: { previous: {}, new: {} }
+      })
+    })
+
+    it('records every view, even straight after another', async () => {
+      await inject({ path: `/${clientId}/viewed` })
+      await inject({ path: `/${clientId}/viewed` })
+
+      expect(await auditEvents()).toHaveLength(2)
+    })
+
+    it('records which secret was seen, as the newest', async () => {
+      const response = await inject({ path: `/${clientId}/secret-viewed` })
+
+      expect(response.statusCode).toBe(204)
+      expect(await onlyEvent()).toMatchObject({
+        action: 'credential.secret_viewed',
+        outcome: 'success',
+        actor: { id: user.id },
+        target: { id: clientId, name: clientName },
+        details: { previous: {}, new: { secret_ref: newerSecret.id } }
+      })
+    })
+
+    it('records a secret view without a secret when none are stored', async () => {
+      await server.db
+        .collection('clients')
+        .updateOne({ clientId }, { $unset: { secrets: '' } })
+
+      await inject({ path: `/${clientId}/secret-viewed` })
+
+      expect(await onlyEvent()).toMatchObject({
+        details: { previous: {}, new: { secret_ref: null } }
+      })
+    })
+
+    it.each(['viewed', 'secret-viewed'])(
+      'refuses a %s call without a user, and records nothing',
+      async (path) => {
+        const response = await server.inject({
+          method: 'POST',
+          url: `/clients/${tenantServiceName}/${clientId}/${path}`,
+          auth: asCaller(adminUi)
+        })
+
+        expect(response.statusCode).toBe(400)
+        expect(await auditEvents()).toHaveLength(0)
+      }
+    )
+
+    it('refuses a user named by a service other than the admin UI', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: `/clients/${tenantServiceName}/${clientId}/viewed`,
+        auth: asCaller('another-service'),
+        headers: { 'x-dwt-actor': actorHeader(user) }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(await auditEvents()).toHaveLength(0)
+    })
+
+    it('records nothing for a client that is not stored', async () => {
+      const response = await inject({ path: '/client_unknown/viewed' })
+
+      expect(response.statusCode).toBe(404)
+      expect(await auditEvents()).toHaveLength(0)
     })
   })
 

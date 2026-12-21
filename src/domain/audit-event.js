@@ -37,7 +37,9 @@ export const AuditAction = Object.freeze({
   DELETED: 'credential.deleted',
   SECRET_ADDED: 'credential.secret_added',
   SECRET_REMOVED: 'credential.secret_removed',
-  SECRET_REPLACED: 'credential.secret_replaced'
+  SECRET_REPLACED: 'credential.secret_replaced',
+  VIEWED: 'credential.viewed',
+  SECRET_VIEWED: 'credential.secret_viewed'
 })
 
 /**

@@ -114,16 +114,18 @@ git config --global core.autocrlf false
 
 ## API endpoints
 
-| Endpoint                                                | Description                                |
-| :------------------------------------------------------ | :----------------------------------------- |
-| `GET: /health`                                          | Health                                     |
-| `GET: /clients/{tenantServiceName}`                     | List clients in pool                       |
-| `GET: /clients/{tenantServiceName}/{clientId}`          | Get a specific client                      |
-| `POST: /clients/sync`                                   | Sync all clients                           |
-| `POST: /clients/{tenantServiceName}/{clientId}/rotate`  | Rotate client secret                       |
-| `POST: /clients/{tenantServiceName}/{clientId}/purge`   | Purge old client secrets                   |
-| `POST: /clients/{tenantServiceName}/{clientId}/replace` | Replace client secret (rotate, then purge) |
-| `DELETE: /clients/{tenantServiceName}/{clientId}`       | Delete a client                            |
+| Endpoint                                                      | Description                                                     |
+| :------------------------------------------------------------ | :-------------------------------------------------------------- |
+| `GET: /health`                                                | Health                                                          |
+| `GET: /clients/{tenantServiceName}`                           | List clients in pool                                            |
+| `GET: /clients/{tenantServiceName}/{clientId}`                | Get a specific client                                           |
+| `POST: /clients/sync`                                         | Sync all clients                                                |
+| `POST: /clients/{tenantServiceName}/{clientId}/rotate`        | Rotate client secret                                            |
+| `POST: /clients/{tenantServiceName}/{clientId}/purge`         | Purge old client secrets                                        |
+| `POST: /clients/{tenantServiceName}/{clientId}/replace`       | Replace client secret (rotate, then purge)                      |
+| `DELETE: /clients/{tenantServiceName}/{clientId}`             | Delete a client                                                 |
+| `POST: /clients/{tenantServiceName}/{clientId}/viewed`        | Record that the admin UI's user viewed a client                 |
+| `POST: /clients/{tenantServiceName}/{clientId}/secret-viewed` | Record that the admin UI's user was shown a client's new secret |
 
 ### Audit events
 
@@ -131,6 +133,10 @@ Creating, deleting, rotating, purging and replacing record an audit event in
 the `audit-events` collection, following the "Audit Event structure" design
 (DWTSPI-534). Events never hold a secret. If one can't be stored, the request
 still succeeds, and the whole event is logged as an error.
+
+Views are recorded too, when the admin UI calls `viewed` after showing a user a
+client, or `secret-viewed` after showing them its new secret. Both need the
+user's header. A secret view records the client's newest secret as the one seen.
 
 The admin UI says which of its users acted in an `x-dwt-actor` header: base64url
 JSON of `{ "id": "<Entra username>", "name": "<display name>", "roles": ["<role>"], "userAgent": "<browser user agent>" }`.
