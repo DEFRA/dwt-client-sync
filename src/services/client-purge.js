@@ -11,10 +11,15 @@ const logger = createLogger()
  * Throws a CdpError if CDP's purge request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
+ * @param {() => void} [onAskingCdp] - Called just before CDP is asked to purge
  * @returns {Promise<import('#/domain/client-secrets.js').PurgeOutcomeValue>}
  * What happened to the client
  */
-async function purgeOldSecret(tenantServiceName, client) {
+async function purgeOldSecret(
+  tenantServiceName,
+  client,
+  onAskingCdp = () => {}
+) {
   const { clientId } = client
 
   // CDP purges by exact name, so another client with exactly this name could
@@ -28,6 +33,7 @@ async function purgeOldSecret(tenantServiceName, client) {
 
   // CDP always keeps the newest secret, so the client can't be left without
   // one, and with only one secret this does nothing
+  onAskingCdp()
   const purgedClients = await purgeCognitoCredential(
     tenantServiceName,
     client.clientName

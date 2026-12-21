@@ -20,8 +20,45 @@ import {
 } from '#/routes/handlers/common.js'
 import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { attachAuditRecord } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
+
+/**
+ * Stores a client CDP has just created, with its secrets' metadata, which
+ * CDP's create response doesn't include. CDP has created it, so a failure is
+ * only logged: without the metadata it's stored without its secrets, and the
+ * next sync fills them in, or stores it if saving failed.
+ * @param {import('mongodb').Db} db - The db
+ * @param {string} tenantServiceName - The service it's a client of
+ * @param {import('#/common/helpers/cognito-client.js').CognitoClient} createdClient
+ * - The client, as CDP created it
+ * @returns {Promise<void>}
+ */
+async function saveCreatedClient(db, tenantServiceName, createdClient) {
+  const trySaveCreatedClient = async (secrets) => {
+    try {
+      await saveClient(
+        db,
+        toClientRecord({ ...createdClient, secrets }, tenantServiceName)
+      )
+    } catch (err) {
+      logger.error(`Saving created client failed: ${err.message}`)
+    }
+  }
+
+  try {
+    const { secrets } = await getCognitoCredential(
+      tenantServiceName,
+      createdClient.clientId
+    )
+    await trySaveCreatedClient(secrets)
+  } catch (err) {
+    logger.error(`Failed to fetch credential metadata: ${err.message}`)
+    await trySaveCreatedClient()
+  }
+}
 
 /**
  * POST /clients/{tenantServiceName}: asks CDP to create a client with the
@@ -37,6 +74,10 @@ export async function createClientHandler(request, h) {
       payload,
       params: { tenantServiceName }
     } = request
+    // The name asked for, which shows even when nothing was created
+    const audit = attachAuditRecord(request, AuditAction.CREATED, {
+      name: payload.clientName
+    })
     // Names are unique ignoring case. CDP still skips an existing name
     const existingClients = await listClients(tenantServiceName)
 
@@ -46,6 +87,7 @@ export async function createClientHandler(request, h) {
 
     // Send creation request to cognito
     let createdClients
+    audit.cdpAsked = true
     try {
       createdClients = await createCognitoCredential(
         tenantServiceName,
@@ -82,31 +124,10 @@ export async function createClientHandler(request, h) {
       return badGateway(CREATE_OUTCOME_UNKNOWN_MESSAGE, 'unknown')
     }
 
-    const trySaveCreatedClient = async (secrets) => {
-      try {
-        await saveClient(
-          db,
-          toClientRecord({ ...createdClient, secrets }, tenantServiceName)
-        )
-      } catch (err) {
-        logger.error(`Saving created client failed: ${err.message}`)
-      }
-    }
+    audit.target.id = createdClient.clientId
+    audit.details.new = { name: createdClient.clientName }
 
-    try {
-      // Fetch secret metadata that isn't initially returned
-      const { secrets } = await getCognitoCredential(
-        tenantServiceName,
-        createdClient.clientId
-      )
-      await trySaveCreatedClient(secrets)
-    } catch (err) {
-      logger.error(`Failed to fetch credential metadata: ${err.message}`)
-      // If secret metadata can't be fetched
-      // Save client to database without secret metadata
-      // Will be repopulated next sync.
-      await trySaveCreatedClient()
-    }
+    await saveCreatedClient(db, tenantServiceName, createdClient)
 
     if (!createdClient.clientSecret) {
       logger.error("CDP's create response has no secret for the client")

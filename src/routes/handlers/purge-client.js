@@ -15,6 +15,9 @@ import {
 } from '#/routes/handlers/common.js'
 import { purgeOldSecret } from '#/services/client-purge.js'
 import { findClient, saveClient } from '#/services/clients.js'
+import { AuditAction } from '#/domain/audit-event.js'
+import { known, olderSecretId, secretCount } from '#/domain/audit-details.js'
+import { attachAuditRecord } from '#/routes/handlers/audit.js'
 
 const logger = createLogger()
 const HTTP_STATUS_CODES = {
@@ -35,6 +38,9 @@ export async function purgeClientHandler(request, h) {
       auth,
       params: { tenantServiceName, clientId }
     } = request
+    const audit = attachAuditRecord(request, AuditAction.SECRET_REMOVED, {
+      id: clientId
+    })
 
     logger.info(
       `Old client secret purge requested by ${auth.credentials.username} for client ${clientId} of ${tenantServiceName}`
@@ -47,7 +53,16 @@ export async function purgeClientHandler(request, h) {
       return clientNotFound(tenantServiceName, clientId)
     }
 
-    const outcome = await purgeOldSecret(tenantServiceName, client)
+    audit.target.name = client.clientName
+    audit.details.previous = known({
+      client_secret_count: secretCount(client.secrets),
+      secret_ref: olderSecretId(client.secrets)
+    })
+
+    // Listing the clients comes first, and nothing changes if it fails
+    const outcome = await purgeOldSecret(tenantServiceName, client, () => {
+      audit.cdpAsked = true
+    })
 
     if (outcome !== PurgeOutcome.PURGED) {
       return purgeError(outcome, client)
@@ -60,6 +75,7 @@ export async function purgeClientHandler(request, h) {
         tenantServiceName,
         clientId
       )
+      audit.details.new = known({ client_secret_count: secretCount(secrets) })
       await saveClient(
         db,
         toClientRecord({ ...client, secrets }, tenantServiceName)

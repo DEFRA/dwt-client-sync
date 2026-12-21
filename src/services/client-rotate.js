@@ -60,7 +60,8 @@ async function rotateSecret(tenantServiceName, client) {
  * @param {import('mongodb').Db} db - The service's database
  * @param {string} tenantServiceName - The service it's a client of
  * @param {CognitoClient} rotatedClient - The client, with its new secret
- * @returns {Promise<void>}
+ * @returns {Promise<{ id: string, createdAt: string }[] | undefined>} Its
+ * secrets' ids and when they were created, when CDP returned them
  */
 async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
   let secrets
@@ -72,7 +73,7 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
     ))
   } catch (err) {
     logger.error(`Failed to fetch credential metadata: ${err.message}`)
-    return
+    return undefined
   }
 
   try {
@@ -83,6 +84,8 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
   } catch (err) {
     logger.error(`Saving rotated client failed: ${err.message}`)
   }
+
+  return secrets
 }
 
 export { rotateSecret, saveRotatedClient }

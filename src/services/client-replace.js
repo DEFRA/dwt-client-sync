@@ -54,11 +54,16 @@ async function purgeAfterRotating(tenantServiceName, client) {
  * Throws a CdpError if CDP's rotate request fails, before anything is purged.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
+ * @param {() => void} [onAskingCdp] - Called just before CDP is asked to rotate
  * @returns {Promise<{ outcome: ReplaceOutcomeValue | RotateOutcomeValue, rotatedClient?: CognitoClient }>}
  * A ReplaceOutcome, or the RotateOutcome when the rotate didn't happen, and
  * the client with its new secret when it was rotated
  */
-async function replaceSecret(tenantServiceName, client) {
+async function replaceSecret(
+  tenantServiceName,
+  client,
+  onAskingCdp = () => {}
+) {
   const { clientId } = client
 
   // Checked before rotating, as the purge refuses a shared name, which would
@@ -72,6 +77,7 @@ async function replaceSecret(tenantServiceName, client) {
     return { outcome: ReplaceOutcome.NAME_SHARED }
   }
 
+  onAskingCdp()
   const { outcome, rotatedClient } = await rotateSecret(
     tenantServiceName,
     client
