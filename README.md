@@ -136,7 +136,8 @@ The admin UI says which of its users acted in an `x-dwt-actor` header: base64url
 JSON of `{ "id": "<Entra username>", "name": "<display name>", "roles": ["<role>"], "userAgent": "<browser user agent>" }`.
 Only `id` is required. The header is believed only from the service named by
 `AUDIT_ACTOR_CALLER` (the admin UI). From any other caller it's ignored, and
-the calling service is recorded as the actor.
+the calling service is recorded as the actor. The header is left out of
+request logs in production, as it holds personal data.
 
 ## Development helpers
 
