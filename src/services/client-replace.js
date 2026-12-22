@@ -23,13 +23,17 @@ const logger = createLogger()
  * leaves only it. Never throws, as the new secret must still be returned.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The client just rotated
+ * @param {{ clientId: string, clientName: string }[]} clients - The service's
+ * clients, as listed before rotating
  * @returns {Promise<ReplaceOutcomeValue>}
  * REPLACED, OLD_SECRET_KEPT, or
  * PURGE_OUTCOME_UNKNOWN when CDP may have purged
  */
-async function purgeAfterRotating(tenantServiceName, client) {
+async function purgeAfterRotating(tenantServiceName, client, clients) {
   try {
-    const purgeOutcome = await purgeOldSecret(tenantServiceName, client)
+    const purgeOutcome = await purgeOldSecret(tenantServiceName, client, {
+      clients
+    })
 
     if (purgeOutcome === PurgeOutcome.PURGED) {
       return ReplaceOutcome.REPLACED
@@ -78,7 +82,7 @@ async function replaceSecret(
   }
 
   onAskingCdp()
-  const { outcome, rotatedClient } = await rotateSecret(
+  const { outcome, rotatedClient, otherClientsRotated } = await rotateSecret(
     tenantServiceName,
     client
   )
@@ -87,7 +91,15 @@ async function replaceSecret(
     return { outcome }
   }
 
-  const replaceOutcome = await purgeAfterRotating(tenantServiceName, client)
+  // The purge checks the names listed above rather than listing again, as
+  // listing takes over a second. CDP acts on one client per name, so a client
+  // given this name since is either rotated instead of this one (a reused
+  // name, so nothing is purged) or has only one secret, which purging keeps.
+  // The purge is skipped in case CDP ever rotates more than one
+  const replaceOutcome =
+    otherClientsRotated > 0
+      ? ReplaceOutcome.OLD_SECRET_KEPT
+      : await purgeAfterRotating(tenantServiceName, client, clients)
 
   if (replaceOutcome === ReplaceOutcome.REPLACED) {
     logger.info(

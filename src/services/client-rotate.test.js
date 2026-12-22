@@ -41,7 +41,8 @@ describe('rotateSecret', () => {
 
     expect(result).toStrictEqual({
       outcome: RotateOutcome.ROTATED,
-      rotatedClient
+      rotatedClient,
+      otherClientsRotated: 0
     })
     expect(rotateCognitoCredential).toHaveBeenCalledWith(
       tenantServiceName,
@@ -59,7 +60,8 @@ describe('rotateSecret', () => {
 
     expect(result).toStrictEqual({
       outcome: RotateOutcome.NOT_IN_CDP,
-      rotatedClient: undefined
+      rotatedClient: undefined,
+      otherClientsRotated: 0
     })
     expect(mockLogger.error).toHaveBeenCalledWith(
       `Rotating client ${clientId}: not in CDP`
@@ -72,8 +74,9 @@ describe('rotateSecret', () => {
       rotatedClient
     ])
 
-    await rotateSecret(tenantServiceName, client)
+    const result = await rotateSecret(tenantServiceName, client)
 
+    expect(result.otherClientsRotated).toBe(1)
     expect(mockLogger.warn).toHaveBeenCalledWith(
       `Rotating client ${clientId} also rotated 1 other client(s) with the same name`
     )

@@ -984,7 +984,7 @@ describe('POST Clients purge', () => {
     expect(purgeService.purgeOldSecret).toHaveBeenCalledWith(
       tenantServiceName,
       storedClient,
-      expect.any(Function)
+      { onAskingCdp: expect.any(Function) }
     )
   })
 
