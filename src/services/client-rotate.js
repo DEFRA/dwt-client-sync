@@ -16,8 +16,8 @@ const logger = createLogger()
 
 /**
  * Issues a stored client a new secret in CDP, keeping its current one (or, if
- * it already has two, CDP removes the oldest). CDP rotates by name, so other
- * clients with exactly that name get one too.
+ * it already has two, CDP removes the oldest). CDP rotates by name, and with a
+ * shared name rotates only one of those clients, which may not be this one.
  * Throws a CdpError if CDP's rotate request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client

@@ -92,10 +92,10 @@ async function replaceSecret(
   }
 
   // The purge checks the names listed above rather than listing again, as
-  // listing takes over a second. A client given this name since then was
-  // rotated too, and purging would remove the secret it uses, so CDP's rotate
-  // response is checked instead. One created after the rotate has only one
-  // secret, which purging keeps
+  // listing takes over a second. CDP acts on one client per name, so a client
+  // given this name since is either rotated instead of this one (a reused
+  // name, so nothing is purged) or has only one secret, which purging keeps.
+  // The purge is skipped in case CDP ever rotates more than one
   const replaceOutcome =
     otherClientsRotated > 0
       ? ReplaceOutcome.OLD_SECRET_KEPT
