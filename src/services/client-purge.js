@@ -11,22 +11,26 @@ const logger = createLogger()
  * Throws a CdpError if CDP's purge request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
- * @param {() => void} [onAskingCdp] - Called just before CDP is asked to purge
+ * @param {object} [options]
+ * @param {() => void} [options.onAskingCdp] - Called just before CDP is asked to purge
+ * @param {{ clientId: string, clientName: string }[]} [options.clients] - The
+ * service's clients, when already listed, as listing takes over a second. Only
+ * safe if no other client with this name has been rotated since
  * @returns {Promise<import('#/domain/client-secrets.js').PurgeOutcomeValue>}
  * What happened to the client
  */
 async function purgeOldSecret(
   tenantServiceName,
   client,
-  onAskingCdp = () => {}
+  { onAskingCdp = () => {}, clients } = {}
 ) {
   const { clientId } = client
 
   // CDP purges by exact name, so another client with exactly this name could
   // lose its secret instead
-  const clients = await listClients(tenantServiceName)
+  const serviceClients = clients ?? (await listClients(tenantServiceName))
 
-  if (sharesExactName(clients, client)) {
+  if (sharesExactName(serviceClients, client)) {
     logger.error(`Not purging client ${clientId}: ${PurgeOutcome.NAME_SHARED}`)
     return PurgeOutcome.NAME_SHARED
   }

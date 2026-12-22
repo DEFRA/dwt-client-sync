@@ -62,6 +62,51 @@ describe('purgeOldSecret', () => {
     )
   })
 
+  it('checks the clients it is given, without listing them again', async () => {
+    const outcome = await purgeOldSecret(tenantServiceName, client, {
+      clients: [client, otherClient]
+    })
+
+    expect(outcome).toBe(PurgeOutcome.PURGED)
+    expect(listClients).not.toHaveBeenCalled()
+    expect(purgeCognitoCredential).toHaveBeenCalledWith(
+      tenantServiceName,
+      'Test_Client'
+    )
+  })
+
+  it('does not purge when a client it is given has exactly the same name', async () => {
+    const outcome = await purgeOldSecret(tenantServiceName, client, {
+      clients: [client, { ...otherClient, clientName: 'Test_Client' }]
+    })
+
+    expect(outcome).toBe(PurgeOutcome.NAME_SHARED)
+    expect(purgeCognitoCredential).not.toHaveBeenCalled()
+  })
+
+  it('does not tell the caller it is asking CDP when the name is shared', async () => {
+    const onAskingCdp = vi.fn()
+
+    await purgeOldSecret(tenantServiceName, client, {
+      onAskingCdp,
+      clients: [client, { ...otherClient, clientName: 'Test_Client' }]
+    })
+
+    expect(onAskingCdp).not.toHaveBeenCalled()
+  })
+
+  it('tells the caller just before asking CDP to purge', async () => {
+    const onAskingCdp = vi.fn()
+    purgeCognitoCredential.mockImplementation(async () => {
+      expect(onAskingCdp).toHaveBeenCalledOnce()
+      return [client]
+    })
+
+    await purgeOldSecret(tenantServiceName, client, { onAskingCdp })
+
+    expect(purgeCognitoCredential).toHaveBeenCalledOnce()
+  })
+
   it("purges when another client's name differs only in case, as CDP matches names exactly", async () => {
     listClients.mockResolvedValue([
       client,

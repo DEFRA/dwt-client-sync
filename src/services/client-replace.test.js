@@ -54,7 +54,8 @@ describe('replaceSecret', () => {
     listClients.mockResolvedValue([client, otherClient])
     rotateSecret.mockResolvedValue({
       outcome: RotateOutcome.ROTATED,
-      rotatedClient
+      rotatedClient,
+      otherClientsRotated: 0
     })
     purgeOldSecret.mockResolvedValue(PurgeOutcome.PURGED)
   })
@@ -67,7 +68,9 @@ describe('replaceSecret', () => {
       rotatedClient
     })
     expect(rotateSecret).toHaveBeenCalledWith(tenantServiceName, client)
-    expect(purgeOldSecret).toHaveBeenCalledWith(tenantServiceName, client)
+    expect(purgeOldSecret).toHaveBeenCalledWith(tenantServiceName, client, {
+      clients: [client, otherClient]
+    })
     expect(rotateSecret.mock.invocationCallOrder[0]).toBeLessThan(
       purgeOldSecret.mock.invocationCallOrder[0]
     )
@@ -87,6 +90,25 @@ describe('replaceSecret', () => {
     expect(result).toStrictEqual({ outcome: ReplaceOutcome.NAME_SHARED })
     expect(rotateSecret).not.toHaveBeenCalled()
     expect(purgeOldSecret).not.toHaveBeenCalled()
+  })
+
+  it('keeps the old secret, without purging, when CDP also rotated another client given the name since the listing', async () => {
+    rotateSecret.mockResolvedValue({
+      outcome: RotateOutcome.ROTATED,
+      rotatedClient,
+      otherClientsRotated: 1
+    })
+
+    const result = await replaceSecret(tenantServiceName, client)
+
+    expect(result).toStrictEqual({
+      outcome: ReplaceOutcome.OLD_SECRET_KEPT,
+      rotatedClient
+    })
+    expect(purgeOldSecret).not.toHaveBeenCalled()
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      `Replacing client ${clientId}: ${ReplaceOutcome.OLD_SECRET_KEPT}`
+    )
   })
 
   it.each([

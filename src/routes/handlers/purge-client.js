@@ -60,8 +60,10 @@ export async function purgeClientHandler(request, h) {
     })
 
     // Listing the clients comes first, and nothing changes if it fails
-    const outcome = await purgeOldSecret(tenantServiceName, client, () => {
-      audit.cdpAsked = true
+    const outcome = await purgeOldSecret(tenantServiceName, client, {
+      onAskingCdp: () => {
+        audit.cdpAsked = true
+      }
     })
 
     if (outcome !== PurgeOutcome.PURGED) {
