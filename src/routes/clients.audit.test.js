@@ -62,7 +62,7 @@ const asCaller = (username) => ({
   credentials: { username }
 })
 
-describe('Audit events for the write endpoints', () => {
+describe('Audit events', () => {
   let server
   let cognito
   let listClients
@@ -492,6 +492,108 @@ describe('Audit events for the write endpoints', () => {
 
       expect(response.statusCode).toBe(400)
       expect(await auditEvents()).toStrictEqual([])
+    })
+  })
+
+  describe('viewing', () => {
+    it('records who viewed which client', async () => {
+      const response = await inject({ path: `/${clientId}/viewed` })
+
+      expect(response.statusCode).toBe(204)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.viewed',
+        outcome: 'success',
+        actor: { type: 'service_team_user', id: user.id, name: user.name },
+        target: { type: 'credential', id: clientId, name: clientName }
+      })
+      // Nothing changes state, so there's nothing to record but who looked
+      expect(event.details).toStrictEqual({ previous: {}, new: {} })
+    })
+
+    it('records every view, even straight after another', async () => {
+      await inject({ path: `/${clientId}/viewed` })
+      await inject({ path: `/${clientId}/viewed` })
+
+      expect(await auditEvents()).toHaveLength(2)
+    })
+
+    it("records who was shown which client's new secret", async () => {
+      const response = await inject({ path: `/${clientId}/secret-viewed` })
+
+      expect(response.statusCode).toBe(204)
+      const event = await onlyEvent()
+      expect(event).toMatchObject({
+        action: 'credential.secret_viewed',
+        outcome: 'success',
+        actor: { type: 'service_team_user', id: user.id },
+        target: { id: clientId, name: clientName }
+      })
+      // Nothing changes state, so there's nothing to record but who looked
+      expect(event.details).toStrictEqual({ previous: {}, new: {} })
+    })
+
+    // A secret is shown even when saving its new client failed
+    it('records a secret view of a client that is not stored, without its name', async () => {
+      const response = await inject({ path: '/client_unknown/secret-viewed' })
+
+      expect(response.statusCode).toBe(204)
+      expect(await onlyEvent()).toMatchObject({
+        action: 'credential.secret_viewed',
+        target: { id: 'client_unknown', name: null }
+      })
+    })
+
+    it.each(['viewed', 'secret-viewed'])(
+      'still records a %s view, without the name, when looking the client up fails',
+      async (path) => {
+        vi.spyOn(Collection.prototype, 'findOne').mockRejectedValueOnce(
+          new Error('Mongo is down')
+        )
+
+        const response = await inject({ path: `/${clientId}/${path}` })
+
+        expect(response.statusCode).toBe(204)
+        expect(await onlyEvent()).toMatchObject({
+          target: { id: clientId, name: null }
+        })
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Mongo is down')
+        )
+      }
+    )
+
+    it.each(['viewed', 'secret-viewed'])(
+      'refuses a %s call without a user, and records nothing',
+      async (path) => {
+        const response = await server.inject({
+          method: 'POST',
+          url: `/clients/${tenantServiceName}/${clientId}/${path}`,
+          auth: asCaller(adminUi)
+        })
+
+        expect(response.statusCode).toBe(400)
+        expect(await auditEvents()).toHaveLength(0)
+      }
+    )
+
+    it('refuses a user named by a service other than the admin UI', async () => {
+      const response = await server.inject({
+        method: 'POST',
+        url: `/clients/${tenantServiceName}/${clientId}/viewed`,
+        auth: asCaller('another-service'),
+        headers: { 'x-dwt-actor': actorHeader(user) }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(await auditEvents()).toHaveLength(0)
+    })
+
+    it('records no client view for a client that is not stored', async () => {
+      const response = await inject({ path: '/client_unknown/viewed' })
+
+      expect(response.statusCode).toBe(404)
+      expect(await auditEvents()).toHaveLength(0)
     })
   })
 

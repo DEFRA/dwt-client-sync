@@ -11,6 +11,8 @@ import { purgeClientHandler } from '#/routes/handlers/purge-client.js'
 import { replaceClientHandler } from '#/routes/handlers/replace-client.js'
 import { rotateClientHandler } from '#/routes/handlers/rotate-client.js'
 import { syncClientsHandler } from '#/routes/handlers/sync-clients.js'
+import { recordViewHandler } from '#/routes/handlers/record-view.js'
+import { AuditAction } from '#/domain/audit-event.js'
 import { audited } from '#/routes/handlers/audit.js'
 
 // CDP service names are lowercase kebab-case; Cognito client ids match [\w+]+
@@ -123,5 +125,27 @@ export const clients = [
       }
     },
     handler: audited(replaceClientHandler)
+  },
+  {
+    method: 'POST',
+    path: '/clients/{tenantServiceName}/{clientId}/viewed',
+    options: {
+      validate: {
+        params: clientParamsSchema
+      },
+      pre: [checkTenantService]
+    },
+    handler: audited(recordViewHandler(AuditAction.VIEWED))
+  },
+  {
+    method: 'POST',
+    path: '/clients/{tenantServiceName}/{clientId}/secret-viewed',
+    options: {
+      validate: {
+        params: clientParamsSchema
+      },
+      pre: [checkTenantService]
+    },
+    handler: audited(recordViewHandler(AuditAction.SECRET_VIEWED))
   }
 ]
