@@ -15,6 +15,7 @@ import {
   rotateError,
   OUTCOME_UNKNOWN_MESSAGE
 } from '#/routes/handlers/common.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -76,7 +77,7 @@ export async function rotateClientHandler(request, h) {
     // Only time the new secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(rotatedClient))
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(

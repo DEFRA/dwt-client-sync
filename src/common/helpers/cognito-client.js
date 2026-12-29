@@ -5,6 +5,7 @@ import { HttpRequest } from '@smithy/protocol-http'
 import { Sha256 } from '@aws-crypto/sha256-js'
 import { config } from '#/config.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
+import { errorMessageOrStringify } from './validation.js'
 
 const logger = createLogger()
 const {
@@ -385,7 +386,7 @@ async function fetchClientsPageWithRetries(
 
     if (!canRetry) {
       logger.error(
-        `Failed to fetch Cognito credentials: ${err instanceof Error ? err.message : String(err)}`
+        `Failed to fetch Cognito credentials: ${errorMessageOrStringify(err)}`
       )
       throw err
     }

@@ -6,6 +6,7 @@ import { AuditAction } from '#/domain/audit-event.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
 import { clientNotFound } from '#/routes/handlers/common.js'
 import { findClient } from '#/services/clients.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -50,7 +51,7 @@ export function recordViewHandler(action) {
     } catch (err) {
       // It was still seen, so it's recorded without the client's name
       logger.error(
-        `Failed to look up client ${clientId} for its ${action} event: ${err instanceof Error ? err.message : String(err)}`
+        `Failed to look up client ${clientId} for its ${action} event: ${errorMessageOrStringify(err)}`
       )
       lookupFailed = true
     }

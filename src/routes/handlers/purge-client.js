@@ -18,6 +18,7 @@ import { findClient, saveClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, olderSecretId, secretCount } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 const HTTP_STATUS_CODES = {
@@ -92,13 +93,13 @@ export async function purgeClientHandler(request, h) {
       )
     } catch (err) {
       logger.error(
-        `Updating client ${clientId}'s stored secrets after purging failed: ${err instanceof Error ? err.message : String(err)}`
+        `Updating client ${clientId}'s stored secrets after purging failed: ${errorMessageOrStringify(err)}`
       )
     }
 
     return h.response().code(HTTP_STATUS_CODES.NO_CONTENT)
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(

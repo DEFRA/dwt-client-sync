@@ -18,6 +18,7 @@ import {
   REPLACE_OLD_SECRET_KEPT_MESSAGE,
   REPLACE_OUTCOME_UNKNOWN_MESSAGE
 } from '#/routes/handlers/common.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -101,7 +102,7 @@ export async function replaceClientHandler(request, h) {
     // Only time the new secret is available, so it must be returned
     return h.response(credentials)
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(

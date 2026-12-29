@@ -17,6 +17,7 @@ import { findClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, secretCount } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -89,14 +90,14 @@ export async function deleteClientHandler(request, h) {
       // If credential deletion succeeds but sync fails, log error, but still return 'success'
       // Scheduled sync should fix the cache later
       logger.error(
-        `Deleting client from cache failed with error: ${err instanceof Error ? err.message : String(err)}`
+        `Deleting client from cache failed with error: ${errorMessageOrStringify(err)}`
       )
     }
 
     return h.response()
   } catch (err) {
     logger.error(
-      `Deleting client failed with error: ${err instanceof Error ? err.message : String(err)}`
+      `Deleting client failed with error: ${errorMessageOrStringify(err)}`
     )
 
     if (err instanceof CdpError) {

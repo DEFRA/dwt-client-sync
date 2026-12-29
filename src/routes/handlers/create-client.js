@@ -22,6 +22,7 @@ import { saveClient } from '#/services/clients.js'
 import { listClients } from '#/services/client-directory.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 /**
  * @typedef {import('#/common/helpers/cognito-client.js').CognitoClient} CognitoClient
@@ -114,7 +115,7 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
     secrets = cognitoClient.secrets
   } catch (err) {
     logger.error(
-      `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to fetch credential metadata: ${errorMessageOrStringify(err)}`
     )
   }
 
@@ -125,7 +126,7 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
     )
   } catch (err) {
     logger.error(
-      `Saving created client failed: ${err instanceof Error ? err.message : String(err)}`
+      `Saving created client failed: ${errorMessageOrStringify(err)}`
     )
   }
 }
@@ -183,7 +184,7 @@ export async function createClientHandler(request, h) {
     // Only time the secret is available, so it must be returned
     return h.response(toClientCredentialsResponse(createdClient.client))
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
     return Boom.internal()
   }
 }

@@ -2,6 +2,7 @@ import Boom from '@hapi/boom'
 
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { sync } from '#/services/client-sync.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -24,7 +25,7 @@ export async function syncClientsHandler(request, h) {
 
     return h.response({ result })
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
     return Boom.internal()
   }
 }

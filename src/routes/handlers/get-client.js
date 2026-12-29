@@ -4,6 +4,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 import { findClient } from '#/services/clients.js'
 import { toClientResponse } from '#/models/client-mapper.js'
 import { clientNotFound } from '#/routes/handlers/common.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -29,7 +30,7 @@ export async function getClientHandler(request, h) {
 
     return h.response(toClientResponse(client))
   } catch (err) {
-    logger.error(err instanceof Error ? err.message : String(err))
+    logger.error(errorMessageOrStringify(err))
     return Boom.internal()
   }
 }

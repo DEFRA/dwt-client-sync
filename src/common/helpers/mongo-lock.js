@@ -1,3 +1,5 @@
+import { errorMessageOrStringify } from './validation.js'
+
 /**
  * Takes the lock on a resource, so only one instance works on it at a time.
  * @param {import('mongo-locks').LockManager} locker - The lock manager the server is decorated with
@@ -49,7 +51,7 @@ export async function releaseLock(lock, logger) {
   } catch (error) {
     if (logger) {
       logger.error(
-        `${error instanceof Error ? error.message : String(error)}, Failed to release lock`
+        `${errorMessageOrStringify(error)}, Failed to release lock`
       )
     }
   }

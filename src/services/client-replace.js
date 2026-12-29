@@ -9,6 +9,7 @@ import {
   ReplaceOutcome,
   RotateOutcome
 } from '#/domain/client-secrets.js'
+import { errorMessageOrStringify } from '../common/helpers/validation.js'
 
 /**
  * @typedef {import('#/domain/client-secrets.js').ReplaceOutcomeValue} ReplaceOutcomeValue
@@ -44,7 +45,7 @@ async function purgeAfterRotating(tenantServiceName, client, clients) {
       : ReplaceOutcome.OLD_SECRET_KEPT
   } catch (err) {
     logger.error(
-      `Purging client ${client.clientId} failed: ${err instanceof Error ? err.message : String(err)}`
+      `Purging client ${client.clientId} failed: ${errorMessageOrStringify(err)}`
     )
 
     return err instanceof CdpError && err.outcomeUnknown

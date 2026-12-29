@@ -6,6 +6,7 @@ import { getTraceId } from '#/common/helpers/defra-modules.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { buildAuditEvent } from '#/domain/audit-event.js'
 import { recordAuditEvent } from '#/services/audit-events.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -177,7 +178,7 @@ async function recordAudit(request, response) {
     await recordAuditEvent(request.db, event)
   } catch (err) {
     logger.error(
-      `Failed to store audit event: ${err instanceof Error ? err.message : String(err)}. The event: ${JSON.stringify(event ?? record)}`
+      `Failed to store audit event: ${errorMessageOrStringify(err)}. The event: ${JSON.stringify(event ?? record)}`
     )
   }
 }

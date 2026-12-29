@@ -6,6 +6,7 @@ import {
 import { saveClient } from '#/services/clients.js'
 import { toClientRecord } from '#/models/client-mapper.js'
 import { RotateOutcome, rotateResult } from '#/domain/client-secrets.js'
+import { errorMessageOrStringify } from '../common/helpers/validation.js'
 
 /**
  * @typedef {import('#/domain/client-secrets.js').RotateOutcomeValue} RotateOutcomeValue
@@ -84,7 +85,7 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
     ;({ secrets } = cognitoClient)
   } catch (err) {
     logger.error(
-      `Failed to fetch credential metadata: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to fetch credential metadata: ${errorMessageOrStringify(err)}`
     )
     return undefined
   }
@@ -96,7 +97,7 @@ async function saveRotatedClient(db, tenantServiceName, rotatedClient) {
     )
   } catch (err) {
     logger.error(
-      `Saving rotated client failed: ${err instanceof Error ? err.message : String(err)}`
+      `Saving rotated client failed: ${errorMessageOrStringify(err)}`
     )
   }
 
