@@ -27,7 +27,7 @@ const NO_CONTENT = 204
  */
 export function recordViewHandler(action) {
   return async function (request, h) {
-    const { db } = request
+    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
     const { tenantServiceName, clientId } =
       /** @type {{ tenantServiceName: string, clientId: string }} */ (
         request.params
@@ -45,7 +45,7 @@ export function recordViewHandler(action) {
     } catch (err) {
       // It was still seen, so it's recorded without the client's name
       logger.error(
-        `Failed to look up client ${clientId} for its ${action} event: ${err.message}`
+        `Failed to look up client ${clientId} for its ${action} event: ${err instanceof Error ? err.message : String(err)}`
       )
       lookupFailed = true
     }

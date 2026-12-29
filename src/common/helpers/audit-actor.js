@@ -31,6 +31,11 @@ const actorSchema = Joi.object({
 }).unknown(true)
 
 /**
+ * @typedef {object} DecodedActor
+ * @property {string} id - The user's id
+ * @property {string} name - Their display name
+ * @property {string[]} roles - Their roles
+ * @property {string | null} userAgent - Their browser's user agent
  * @typedef {import('#/domain/audit-event.js').AuditActor} AuditActor
  * @typedef {{ actor: AuditActor, userAgent: string | null }} RequestActor
  */
@@ -48,13 +53,13 @@ function systemActor(caller) {
 
 /**
  * @param {string} header - The x-dwt-actor header's value
- * @returns {object | undefined} The decoded user, if the header is valid
+ * @returns {DecodedActor | undefined} The decoded user, if the header is valid
  */
 function decodeActor(header) {
   try {
     const decoded = JSON.parse(Buffer.from(header, 'base64url').toString())
     const { error, value } = actorSchema.validate(decoded)
-    return error ? undefined : value
+    return error ? undefined : /** @type {DecodedActor} */ (value)
   } catch {
     return undefined
   }
@@ -73,7 +78,9 @@ export function actorOf(request) {
   // Both auth strategies set it to the calling service's name
   const { username } = request.auth.credentials ?? {}
   const caller = typeof username === 'string' ? username : 'unknown'
-  const header = request.headers[ACTOR_HEADER]
+  const header = /** @type {string | undefined} */ (
+    request.headers[ACTOR_HEADER]
+  )
 
   if (!header) {
     return systemActor(caller)
