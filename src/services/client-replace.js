@@ -15,6 +15,11 @@ import { errorMessageOrStringify } from '../common/helpers/validation.js'
  * @typedef {import('#/domain/client-secrets.js').ReplaceOutcomeValue} ReplaceOutcomeValue
  * @typedef {import('#/domain/client-secrets.js').RotateOutcomeValue} RotateOutcomeValue
  * @typedef {import('#/common/helpers/cognito-client.js').CognitoClient} CognitoClient
+ * @typedef {Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>} AfterRotateOutcome
+ * @typedef {{ outcome: typeof ReplaceOutcome.NAME_SHARED, rotatedClient?: undefined }} NotReplaced
+ * @typedef {{ outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: undefined }} NotRotated
+ * @typedef {{ outcome: AfterRotateOutcome, rotatedClient: CognitoClient }} Replaced
+ * @typedef {NotReplaced | NotRotated | Replaced} ReplaceResult
  */
 
 const logger = createLogger()
@@ -26,8 +31,7 @@ const logger = createLogger()
  * @param {{ clientId: string, clientName: string }} client - The client just rotated
  * @param {{ clientId: string, clientName: string }[]} clients - The service's
  * clients, as listed before rotating
- * @returns {Promise<Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>>}
- * REPLACED, OLD_SECRET_KEPT, or
+ * @returns {Promise<AfterRotateOutcome>} REPLACED, OLD_SECRET_KEPT, or
  * PURGE_OUTCOME_UNKNOWN when CDP may have purged
  */
 async function purgeAfterRotating(tenantServiceName, client, clients) {
@@ -62,9 +66,9 @@ async function purgeAfterRotating(tenantServiceName, client, clients) {
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
  * @param {() => void} [onAskingCdp] - Called just before CDP is asked to rotate
- * @returns {Promise<{ outcome: typeof ReplaceOutcome.NAME_SHARED, rotatedClient?: undefined } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: undefined } | { outcome: Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>, rotatedClient: CognitoClient }>}
- * A ReplaceOutcome, or the RotateOutcome when the rotate didn't happen, and
- * the client with its new secret when it was rotated
+ * @returns {Promise<ReplaceResult>} A ReplaceOutcome, or the RotateOutcome
+ * when the rotate didn't happen, and the client with its new secret when it
+ * was rotated
  */
 async function replaceSecret(
   tenantServiceName,

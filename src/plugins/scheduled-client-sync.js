@@ -17,9 +17,7 @@ async function syncOnStartup(db, locker) {
   try {
     logger.info(await sync(db, locker))
   } catch (err) {
-    logger.error(
-      `Startup client sync failed: ${errorMessageOrStringify(err)}`
-    )
+    logger.error(`Startup client sync failed: ${errorMessageOrStringify(err)}`)
   }
 }
 

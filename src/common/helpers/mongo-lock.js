@@ -50,9 +50,7 @@ export async function releaseLock(lock, logger) {
     await lock.free()
   } catch (error) {
     if (logger) {
-      logger.error(
-        `${errorMessageOrStringify(error)}, Failed to release lock`
-      )
+      logger.error(`${errorMessageOrStringify(error)}, Failed to release lock`)
     }
   }
 }

@@ -9,7 +9,7 @@ import { RotateOutcome, rotateResult } from '#/domain/client-secrets.js'
 import { errorMessageOrStringify } from '../common/helpers/validation.js'
 
 /**
- * @typedef {import('#/domain/client-secrets.js').RotateOutcomeValue} RotateOutcomeValue
+ * @typedef {import('#/domain/client-secrets.js').RotateResult} RotateResult
  * @typedef {import('#/common/helpers/cognito-client.js').CognitoClient} CognitoClient
  */
 
@@ -22,9 +22,9 @@ const logger = createLogger()
  * Throws a CdpError if CDP's rotate request fails.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
- * @returns {Promise<{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number } | { outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient: null, otherClientsRotated: number }>}
- * The RotateOutcome, the client with its new secret when it was rotated, and
- * how many other clients with its name CDP rotated
+ * @returns {Promise<RotateResult>} The RotateOutcome, the client with its new
+ * secret when it was rotated, and how many other clients with its name CDP
+ * rotated
  */
 async function rotateSecret(tenantServiceName, client) {
   const { clientId } = client
