@@ -121,13 +121,17 @@ function eventFor(request, record, response) {
  * giving up on a slow CDP call is when an action's outcome most needs
  * recording. The write happens after the action, as DWTSPI-540 says. The
  * response waits for it, but never changes because of it.
- * @param {(request: import('@hapi/hapi').Request, h: import('@hapi/hapi').ResponseToolkit) => import('@hapi/hapi').Lifecycle.ReturnValue} handler
- * - The handler
- * @returns {import('@hapi/hapi').Lifecycle.Method} The handler, recording
+ * @param {import('#/types.js').AppHandler} handler - The handler
+ * @returns {import('#/types.js').AppHandler} The handler, recording
  * its action
  */
 export function audited(handler) {
-  return async function auditedHandler(request, h) {
+  /**
+   * @param {import('#/types.js').AppRequest} request - The request
+   * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
+   * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} The handler's response
+   */
+  async function auditedHandler(request, h) {
     /** @type {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom | undefined} */
     let response
 
@@ -146,10 +150,12 @@ export function audited(handler) {
       }
     }
   }
+
+  return auditedHandler
 }
 
 /**
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom} response
  * - The handler's response
  * @returns {Promise<void>}
@@ -168,10 +174,7 @@ async function recordAudit(request, response) {
   // whole event, which never holds a secret, so it's still on record
   try {
     event = eventFor(request, record, response)
-    await recordAuditEvent(
-      /** @type {import('#/types.js').AppRequest} */ (request).db,
-      event
-    )
+    await recordAuditEvent(request.db, event)
   } catch (err) {
     logger.error(
       `Failed to store audit event: ${err instanceof Error ? err.message : String(err)}. The event: ${JSON.stringify(event ?? record)}`

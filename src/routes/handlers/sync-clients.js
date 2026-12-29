@@ -8,7 +8,7 @@ const logger = createLogger()
 /**
  * POST /clients/sync: brings the stored clients up to date with CDP, as the
  * scheduled sync does
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} How
  * many clients were synced for each service, or none if another instance is
@@ -16,9 +16,7 @@ const logger = createLogger()
  */
 export async function syncClientsHandler(request, h) {
   try {
-    const { db, locker } = /** @type {import('#/types.js').AppRequest} */ (
-      request
-    )
+    const { db, locker } = request
 
     logger.info('Sync client called')
 

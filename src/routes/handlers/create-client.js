@@ -133,13 +133,13 @@ async function saveCreatedClient(db, tenantServiceName, createdClient) {
 /**
  * POST /clients/{tenantServiceName}: asks CDP to create a client with the
  * name, and returns its credentials, which are only available now
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<HandlerResponse>} The new credentials, or why there are none
  */
 export async function createClientHandler(request, h) {
   try {
-    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { db } = request
     const { tenantServiceName } = /** @type {{ tenantServiceName: string }} */ (
       request.params
     )

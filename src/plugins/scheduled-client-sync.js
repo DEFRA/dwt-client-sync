@@ -26,16 +26,14 @@ export const scheduledClientSync = {
   plugin: {
     name: 'scheduled-client-sync',
     /**
-     * @param {import('@hapi/hapi').Server} server - The server
+     * @param {import('#/types.js').AppServer} server - The server
      * @returns {void}
      */
     register(server) {
       const { syncSchedule, syncOnStartup: shouldSyncOnStartup } =
         config.get('cognito')
 
-      const { db, locker } = /** @type {import('#/types.js').AppServer} */ (
-        server
-      )
+      const { db, locker } = server
 
       // In the background, so a slow sync doesn't hold up the server starting
       if (shouldSyncOnStartup) {

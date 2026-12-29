@@ -20,6 +20,11 @@
  */
 
 /**
+ * A Hapi route handler that receives the request with its Mongo decorators.
+ * @typedef {(request: AppRequest, h: import('@hapi/hapi').ResponseToolkit) => import('@hapi/hapi').Lifecycle.ReturnValue} AppHandler
+ */
+
+/**
  * The parts of `@defra/hapi-tracing ` this service uses.
  * @typedef {object} HapiTracingModule
  * @property {() => string | null} getTraceId - Gets the request's trace id

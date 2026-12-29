@@ -10,13 +10,13 @@ const logger = createLogger()
 /**
  * GET /clients/{tenantServiceName}/{clientId}: the stored client and its
  * secrets' details, never the secrets themselves
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} The client, or a 404
  */
 export async function getClientHandler(request, h) {
   try {
-    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+    const { db } = request
     const { tenantServiceName, clientId } =
       /** @type {{ tenantServiceName: string, clientId: string }} */ (
         request.params

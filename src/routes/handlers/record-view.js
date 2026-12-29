@@ -23,11 +23,16 @@ const NO_CONTENT = 204
  * its client failed, so its view is recorded whatever's stored, as it is
  * when looking the client up fails
  * @param {string} action - AuditAction.VIEWED or AuditAction.SECRET_VIEWED
- * @returns {import('@hapi/hapi').Lifecycle.Method} The handler
+ * @returns {import('#/types.js').AppHandler} The handler
  */
 export function recordViewHandler(action) {
-  return async function (request, h) {
-    const { db } = /** @type {import('#/types.js').AppRequest} */ (request)
+  /**
+   * @param {import('#/types.js').AppRequest} request - The request
+   * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
+   * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} A 204 once recorded, or why not
+   */
+  async function recordView(request, h) {
+    const { db } = request
     const { tenantServiceName, clientId } =
       /** @type {{ tenantServiceName: string, clientId: string }} */ (
         request.params
@@ -61,4 +66,6 @@ export function recordViewHandler(action) {
 
     return h.response().code(NO_CONTENT)
   }
+
+  return recordView
 }
