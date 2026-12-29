@@ -1,18 +1,13 @@
 import Boom from '@hapi/boom'
-// @ts-ignore - @defra/hapi-tracing ships no types
-import * as hapiTracing from '@defra/hapi-tracing'
 
 import { config } from '#/config.js'
 import { actorOf } from '#/common/helpers/audit-actor.js'
+import { getTraceId } from '#/common/helpers/defra-modules.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { buildAuditEvent } from '#/domain/audit-event.js'
 import { recordAuditEvent } from '#/services/audit-events.js'
 
 const logger = createLogger()
-
-const { getTraceId } = /** @type {import('#/types.js').HapiTracingModule} */ (
-  hapiTracing
-)
 
 /**
  * What a handler records about its action, in request.app.audit. Set as soon

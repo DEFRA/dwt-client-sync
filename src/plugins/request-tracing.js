@@ -1,10 +1,5 @@
-// @ts-ignore - @defra/hapi-tracing ships no types
-import * as hapiTracing from '@defra/hapi-tracing'
+import { tracing } from '#/common/helpers/defra-modules.js'
 import { config } from '#/config.js'
-
-const { tracing } = /** @type {import('#/types.js').HapiTracingModule} */ (
-  hapiTracing
-)
 
 export const requestTracing = {
   plugin: tracing.plugin,

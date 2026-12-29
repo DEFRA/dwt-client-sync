@@ -1,11 +1,6 @@
 import { ecsFormat } from '@elastic/ecs-pino-format'
+import { getTraceId } from '#/common/helpers/defra-modules.js'
 import { config } from '#/config.js'
-// @ts-ignore - @defra/hapi-tracing ships no types
-import * as hapiTracing from '@defra/hapi-tracing'
-
-const { getTraceId } = /** @type {import('#/types.js').HapiTracingModule} */ (
-  hapiTracing
-)
 
 const logConfig = config.get('log')
 const serviceName = config.get('serviceName')
