@@ -10,6 +10,7 @@ import { AuditAction } from '#/domain/audit-event.js'
 import { known, newestSecretId, secretCount } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
 import {
+  badGateway,
   cdpFailed,
   clientNotFound,
   rotateError,
@@ -75,7 +76,12 @@ export async function rotateClientHandler(request, h) {
     })
 
     // Only time the new secret is available, so it must be returned
-    return h.response(toClientCredentialsResponse(rotatedClient))
+    try {
+      return h.response(toClientCredentialsResponse(rotatedClient))
+    } catch (err) {
+      logger.error(errorMessageOrStringify(err))
+      return badGateway(OUTCOME_UNKNOWN_MESSAGE, 'unknown')
+    }
   } catch (err) {
     logger.error(errorMessageOrStringify(err))
 

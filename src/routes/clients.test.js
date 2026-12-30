@@ -921,6 +921,21 @@ describe('POST Clients rotate', () => {
     })
   })
 
+  it('returns a 502 error when CDP rotates the client without returning its secret', async () => {
+    rotateCognitoCredential.mockResolvedValue([
+      { clientName: 'Test_Client', clientId }
+    ])
+
+    const response = await server.inject({ method: 'POST', url, auth })
+
+    expect(response.statusCode).toBe(502)
+    expect(JSON.parse(response.payload)).toMatchObject({
+      message:
+        'Rotation outcome unknown: a new secret may have been issued. Check the client before retrying.',
+      outcome: 'unknown'
+    })
+  })
+
   it('returns a 409 error when CDP rotates a different client with the stored name', async () => {
     rotateCognitoCredential.mockResolvedValue([
       {
@@ -1426,6 +1441,22 @@ describe('POST Clients replace', () => {
 
     expect(response.statusCode).toBe(500)
     expect(mockLogger.error).toHaveBeenCalledWith('Client was not rotated')
+  })
+
+  it('returns a 502 error when the rotated client has no secret', async () => {
+    replaceService.replaceSecret.mockResolvedValue({
+      outcome: ReplaceOutcome.REPLACED,
+      rotatedClient: { ...rotatedClient, clientSecret: undefined }
+    })
+
+    const response = await inject()
+
+    expect(response.statusCode).toBe(502)
+    expect(payload(response)).toMatchObject({
+      message:
+        'Replace outcome unknown: a new secret may have been issued, and the old secret may still be active. It is safe to try again.',
+      outcome: 'unknown'
+    })
   })
 
   it('returns a 500 error when a non-Error is thrown', async () => {
