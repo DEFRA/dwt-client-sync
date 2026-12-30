@@ -20,6 +20,8 @@ export const clientSchema = Joi.object({
  * @returns {string} the error.message or String(err)
  */
 export function errorMessageOrStringify(err) {
-  if (err instanceof Error) return err.message
+  if (err instanceof Error) {
+    return err.message
+  }
   return String(err)
 }
