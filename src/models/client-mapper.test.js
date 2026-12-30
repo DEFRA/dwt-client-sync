@@ -106,6 +106,14 @@ describe('#toClientCredentialsResponse', () => {
       clientSecret: 'secret'
     })
   })
+
+  it('throws when the client has no secret', () => {
+    const { clientSecret, ...clientWithoutSecret } = cognitoClient
+
+    expect(() => toClientCredentialsResponse(clientWithoutSecret)).toThrow(
+      'Client has no secret to return'
+    )
+  })
 })
 
 describe('client round trip', () => {

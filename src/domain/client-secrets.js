@@ -19,12 +19,16 @@ const PurgeOutcome = Object.freeze({
 /** @typedef {(typeof PurgeOutcome)[keyof typeof PurgeOutcome]} PurgeOutcomeValue */
 
 /**
+ * @typedef {{ outcome: PurgeOutcomeValue, otherClientsPurged: number }} PurgeResult
+ */
+
+/**
  * Reads CDP's purge response for a client.
  * @param {CognitoClient[] | undefined} purgedClients
  * - Every client CDP processed
  * @param {string} clientId - The client that was asked for
- * @returns {{ outcome: PurgeOutcomeValue, otherClientsPurged: number }} What
- * happened to the client, and how many other clients with its name CDP purged
+ * @returns {PurgeResult} What happened to the client, and how many other
+ * clients with its name CDP purged
  */
 function purgeResult(purgedClients, clientId) {
   // A success response we can't read: CDP may still have purged
@@ -65,13 +69,25 @@ const RotateOutcome = Object.freeze({
 /** @typedef {(typeof RotateOutcome)[keyof typeof RotateOutcome]} RotateOutcomeValue */
 
 /**
+ * A rotate that issued this client a new secret.
+ * @typedef {{ outcome: typeof RotateOutcome.ROTATED, rotatedClient: CognitoClient, otherClientsRotated: number }} Rotated
+ */
+
+/**
+ * A rotate that didn't issue this client a new secret.
+ * @typedef {{ outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: null, otherClientsRotated: number }} NotRotated
+ */
+
+/** @typedef {Rotated | NotRotated} RotateResult */
+
+/**
  * Reads CDP's rotate response for a client.
  * @param {CognitoClient[] | undefined} rotatedClients
  * - Every client CDP rotated, with its new secret
  * @param {string} clientId - The client that was asked for
- * @returns {{ outcome: RotateOutcomeValue, rotatedClient?: CognitoClient, otherClientsRotated: number }}
- * What happened to the client, the client with its new secret when it was
- * rotated, and how many other clients with its name CDP rotated
+ * @returns {RotateResult} What happened to the client, the client with its new
+ * secret when it was rotated, and how many other clients with its name CDP
+ * rotated
  */
 function rotateResult(rotatedClients, clientId) {
   // A success response we can't read: CDP may still have rotated
@@ -116,11 +132,13 @@ const ReplaceOutcome = Object.freeze({
 
 /**
  * @param {ReplaceOutcomeValue | RotateOutcomeValue} outcome - A replace's outcome
- * @returns {boolean} Whether it's a RotateOutcome, so the rotate didn't happen
- * or its outcome is unknown
+ * @returns {outcome is RotateOutcomeValue} Whether it's a RotateOutcome, so the
+ * rotate didn't happen or its outcome is unknown
  */
 function isRotateOutcome(outcome) {
-  return Object.values(RotateOutcome).includes(outcome)
+  return /** @type {readonly string[]} */ (
+    Object.values(RotateOutcome)
+  ).includes(outcome)
 }
 
 export {

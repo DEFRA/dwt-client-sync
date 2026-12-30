@@ -2,13 +2,14 @@ import Boom from '@hapi/boom'
 
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { sync } from '#/services/client-sync.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
 /**
  * POST /clients/sync: brings the stored clients up to date with CDP, as the
  * scheduled sync does
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} How
  * many clients were synced for each service, or none if another instance is
@@ -24,7 +25,7 @@ export async function syncClientsHandler(request, h) {
 
     return h.response({ result })
   } catch (err) {
-    logger.error(err.message)
+    logger.error(errorMessageOrStringify(err))
     return Boom.internal()
   }
 }

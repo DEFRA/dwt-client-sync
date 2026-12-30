@@ -8,6 +8,16 @@ const collectionName = config.get('mongo.collectionName')
  */
 
 /**
+ * @param {import('mongodb').Db} db - The db
+ * @returns {import('mongodb').Collection<ClientRecord>} The clients collection
+ */
+function clientsCollection(db) {
+  return /** @type {import('mongodb').Collection<ClientRecord>} */ (
+    db.collection(collectionName)
+  )
+}
+
+/**
  * Finds the client for the given tenantServiceName and clientId in the given db.
  * @param {string} tenantServiceName - The service it's a client of
  * @param {string} clientId - The client id
@@ -15,9 +25,10 @@ const collectionName = config.get('mongo.collectionName')
  * @returns {Promise<ClientRecord | null>} The stored client
  */
 export function findClient(tenantServiceName, clientId, db) {
-  return db
-    .collection(collectionName)
-    .findOne({ tenantServiceName, clientId }, { projection: { _id: 0 } })
+  return clientsCollection(db).findOne(
+    { tenantServiceName, clientId },
+    { projection: { _id: 0 } }
+  )
 }
 
 /**
@@ -27,8 +38,7 @@ export function findClient(tenantServiceName, clientId, db) {
  * @returns {Promise<ClientRecord[]>} The stored clients
  */
 export function findClients(tenantServiceName, db) {
-  return db
-    .collection(collectionName)
+  return clientsCollection(db)
     .find({ tenantServiceName }, { projection: { _id: 0 } })
     .toArray()
 }
@@ -43,9 +53,11 @@ export function findClients(tenantServiceName, db) {
 export async function saveClient(db, record) {
   const { tenantServiceName, clientId } = record
 
-  await db
-    .collection(collectionName)
-    .replaceOne({ tenantServiceName, clientId }, record, { upsert: true })
+  await clientsCollection(db).replaceOne(
+    { tenantServiceName, clientId },
+    record,
+    { upsert: true }
+  )
 }
 
 /**
@@ -65,8 +77,7 @@ export async function saveClient(db, record) {
  */
 export async function readStoredClients(logger, db, tenantServiceName) {
   try {
-    return await db
-      .collection(collectionName)
+    return await clientsCollection(db)
       .find({ tenantServiceName }, { projection: { _id: 0 } })
       .toArray()
   } catch (error) {
@@ -99,6 +110,7 @@ export async function store(
     incomingClients.map((doc) => [doc.clientId, doc])
   )
 
+  /** @type {import('mongodb').AnyBulkWriteOperation<ClientRecord>[]} */
   const operations = []
 
   // 2. New or changed
@@ -141,9 +153,9 @@ export async function store(
   }
 
   try {
-    const result = await db
-      .collection(collectionName)
-      .bulkWrite(operations, { ordered: false })
+    const result = await clientsCollection(db).bulkWrite(operations, {
+      ordered: false
+    })
 
     logger.info(
       `Sync completed: ${result.upsertedCount} inserted, ${result.modifiedCount} updated, ${result.deletedCount} deleted`
@@ -151,8 +163,9 @@ export async function store(
 
     return result
   } catch (error) {
+    const failure = /** @type {import('mongodb').MongoBulkWriteError} */ (error)
     logger.error(
-      `Sync partially or fully failed for ${tenantServiceName} with error ${error}, writeErrors: ${error.writeErrors}, result: ${error.result}`
+      `Sync partially or fully failed for ${tenantServiceName} with error ${error}, writeErrors: ${failure.writeErrors}, result: ${failure.result}`
     )
 
     throw error

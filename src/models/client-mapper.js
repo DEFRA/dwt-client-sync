@@ -61,5 +61,8 @@ export function toClientCredentialsResponse({
   clientName,
   clientSecret
 }) {
+  if (!clientSecret) {
+    throw new Error('Client has no secret to return')
+  }
   return { clientId, clientName, clientSecret }
 }

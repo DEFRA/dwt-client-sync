@@ -1,4 +1,4 @@
-import { tracing } from '@defra/hapi-tracing'
+import { tracing } from '#/common/helpers/defra-modules.js'
 import { config } from '#/config.js'
 
 export const requestTracing = {

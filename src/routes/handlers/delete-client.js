@@ -17,6 +17,7 @@ import { findClient } from '#/services/clients.js'
 import { AuditAction } from '#/domain/audit-event.js'
 import { known, secretCount } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -26,17 +27,17 @@ const logger = createLogger()
  * Refused with a 409 if another client has exactly the same name, as CDP
  * deletes by name. If only removing the stored record fails, it still
  * succeeds, and the next sync removes it
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} An empty response once deleted, or why not
  */
 export async function deleteClientHandler(request, h) {
   try {
-    const {
-      db,
-      auth,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db, auth } = request
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
     const audit = attachAuditRecord(request, AuditAction.DELETED, {
       id: clientId
     })
@@ -89,13 +90,15 @@ export async function deleteClientHandler(request, h) {
       // If credential deletion succeeds but sync fails, log error, but still return 'success'
       // Scheduled sync should fix the cache later
       logger.error(
-        `Deleting client from cache failed with error: ${err.message}`
+        `Deleting client from cache failed with error: ${errorMessageOrStringify(err)}`
       )
     }
 
     return h.response()
   } catch (err) {
-    logger.error(`Deleting client failed with error: ${err.message}`)
+    logger.error(
+      `Deleting client failed with error: ${errorMessageOrStringify(err)}`
+    )
 
     if (err instanceof CdpError) {
       return cdpFailed(

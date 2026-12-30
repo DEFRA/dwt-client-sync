@@ -2,6 +2,7 @@ import cron from 'node-cron'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { sync } from '#/services/client-sync.js'
 import { config } from '#/config.js'
+import { errorMessageOrStringify } from '../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -16,13 +17,17 @@ async function syncOnStartup(db, locker) {
   try {
     logger.info(await sync(db, locker))
   } catch (err) {
-    logger.error(`Startup client sync failed: ${err.message}`)
+    logger.error(`Startup client sync failed: ${errorMessageOrStringify(err)}`)
   }
 }
 
 export const scheduledClientSync = {
   plugin: {
     name: 'scheduled-client-sync',
+    /**
+     * @param {import('#/types.js').AppServer} server - The server
+     * @returns {void}
+     */
     register(server) {
       const { syncSchedule, syncOnStartup: shouldSyncOnStartup } =
         config.get('cognito')
@@ -45,7 +50,9 @@ export const scheduledClientSync = {
             const results = await sync(db, locker)
             logger.info(results)
           } catch (err) {
-            logger.error(`Scheduled client sync failed: ${err.message}`)
+            logger.error(
+              `Scheduled client sync failed: ${errorMessageOrStringify(err)}`
+            )
           }
 
           logger.info(`Scheduled client sync finished`)

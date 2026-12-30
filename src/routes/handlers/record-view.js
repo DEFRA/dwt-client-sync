@@ -6,6 +6,7 @@ import { AuditAction } from '#/domain/audit-event.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
 import { clientNotFound } from '#/routes/handlers/common.js'
 import { findClient } from '#/services/clients.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -23,10 +24,15 @@ const NO_CONTENT = 204
  * its client failed, so its view is recorded whatever's stored, as it is
  * when looking the client up fails
  * @param {string} action - AuditAction.VIEWED or AuditAction.SECRET_VIEWED
- * @returns {import('@hapi/hapi').Lifecycle.Method} The handler
+ * @returns {import('#/types.js').AppHandler} The handler
  */
 export function recordViewHandler(action) {
-  return async function (request, h) {
+  /**
+   * @param {import('#/types.js').AppRequest} request - The request
+   * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
+   * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} A 204 once recorded, or why not
+   */
+  async function recordView(request, h) {
     const { db } = request
     const { tenantServiceName, clientId } =
       /** @type {{ tenantServiceName: string, clientId: string }} */ (
@@ -45,7 +51,7 @@ export function recordViewHandler(action) {
     } catch (err) {
       // It was still seen, so it's recorded without the client's name
       logger.error(
-        `Failed to look up client ${clientId} for its ${action} event: ${err.message}`
+        `Failed to look up client ${clientId} for its ${action} event: ${errorMessageOrStringify(err)}`
       )
       lookupFailed = true
     }
@@ -61,4 +67,6 @@ export function recordViewHandler(action) {
 
     return h.response().code(NO_CONTENT)
   }
+
+  return recordView
 }

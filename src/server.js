@@ -1,7 +1,11 @@
 import Hapi from '@hapi/hapi'
 
-import { secureContext } from '@defra/hapi-secure-context'
-
+import {
+  basicAuth,
+  getEnvVars,
+  metrics,
+  secureContext
+} from '#/common/helpers/defra-modules.js'
 import { config } from '#/config.js'
 import { router } from '#/plugins/router.js'
 import { requestLogger } from '#/plugins/request-logger.js'
@@ -9,8 +13,6 @@ import { mongoDb } from '#/plugins/mongodb.js'
 import { failAction } from '#/common/helpers/fail-action.js'
 import { pulse } from '#/plugins/pulse.js'
 import { requestTracing } from '#/plugins/request-tracing.js'
-import { metrics } from '@defra/cdp-metrics'
-import { basicAuth, getEnvVars } from '@defra/waste-movement-utils'
 import { scheduledClientSync } from '#/plugins/scheduled-client-sync.js'
 import { isStsAuthEnabled, stsAuth, stsStrategy } from '#/plugins/sts-auth.js'
 import { authLogging } from '#/plugins/auth-logging.js'

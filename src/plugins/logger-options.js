@@ -1,6 +1,6 @@
 import { ecsFormat } from '@elastic/ecs-pino-format'
+import { getTraceId } from '#/common/helpers/defra-modules.js'
 import { config } from '#/config.js'
-import { getTraceId } from '@defra/hapi-tracing'
 
 const logConfig = config.get('log')
 const serviceName = config.get('serviceName')
@@ -9,7 +9,7 @@ const serviceVersion = config.get('serviceVersion')
 const formatters = {
   ecs: {
     ...ecsFormat({
-      serviceVersion,
+      serviceVersion: serviceVersion ?? undefined,
       serviceName
     })
   },
@@ -24,7 +24,7 @@ export const loggerOptions = {
     remove: true
   },
   level: logConfig.level,
-  ...formatters[logConfig.format],
+  ...formatters[/** @type {keyof typeof formatters} */ (logConfig.format)],
   nesting: true,
   mixin() {
     const mixinValues = {}

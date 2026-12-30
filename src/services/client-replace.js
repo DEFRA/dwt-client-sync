@@ -9,11 +9,17 @@ import {
   ReplaceOutcome,
   RotateOutcome
 } from '#/domain/client-secrets.js'
+import { errorMessageOrStringify } from '../common/helpers/validation.js'
 
 /**
  * @typedef {import('#/domain/client-secrets.js').ReplaceOutcomeValue} ReplaceOutcomeValue
  * @typedef {import('#/domain/client-secrets.js').RotateOutcomeValue} RotateOutcomeValue
  * @typedef {import('#/common/helpers/cognito-client.js').CognitoClient} CognitoClient
+ * @typedef {Exclude<ReplaceOutcomeValue, typeof ReplaceOutcome.NAME_SHARED>} AfterRotateOutcome
+ * @typedef {{ outcome: typeof ReplaceOutcome.NAME_SHARED, rotatedClient?: undefined }} NotReplaced
+ * @typedef {{ outcome: Exclude<RotateOutcomeValue, typeof RotateOutcome.ROTATED>, rotatedClient?: undefined }} NotRotated
+ * @typedef {{ outcome: AfterRotateOutcome, rotatedClient: CognitoClient }} Replaced
+ * @typedef {NotReplaced | NotRotated | Replaced} ReplaceResult
  */
 
 const logger = createLogger()
@@ -25,8 +31,7 @@ const logger = createLogger()
  * @param {{ clientId: string, clientName: string }} client - The client just rotated
  * @param {{ clientId: string, clientName: string }[]} clients - The service's
  * clients, as listed before rotating
- * @returns {Promise<ReplaceOutcomeValue>}
- * REPLACED, OLD_SECRET_KEPT, or
+ * @returns {Promise<AfterRotateOutcome>} REPLACED, OLD_SECRET_KEPT, or
  * PURGE_OUTCOME_UNKNOWN when CDP may have purged
  */
 async function purgeAfterRotating(tenantServiceName, client, clients) {
@@ -43,7 +48,9 @@ async function purgeAfterRotating(tenantServiceName, client, clients) {
       ? ReplaceOutcome.PURGE_OUTCOME_UNKNOWN
       : ReplaceOutcome.OLD_SECRET_KEPT
   } catch (err) {
-    logger.error(`Purging client ${client.clientId} failed: ${err.message}`)
+    logger.error(
+      `Purging client ${client.clientId} failed: ${errorMessageOrStringify(err)}`
+    )
 
     return err instanceof CdpError && err.outcomeUnknown
       ? ReplaceOutcome.PURGE_OUTCOME_UNKNOWN
@@ -59,9 +66,9 @@ async function purgeAfterRotating(tenantServiceName, client, clients) {
  * @param {string} tenantServiceName - The service it's a client of
  * @param {{ clientId: string, clientName: string }} client - The stored client
  * @param {() => void} [onAskingCdp] - Called just before CDP is asked to rotate
- * @returns {Promise<{ outcome: ReplaceOutcomeValue | RotateOutcomeValue, rotatedClient?: CognitoClient }>}
- * A ReplaceOutcome, or the RotateOutcome when the rotate didn't happen, and
- * the client with its new secret when it was rotated
+ * @returns {Promise<ReplaceResult>} A ReplaceOutcome, or the RotateOutcome
+ * when the rotate didn't happen, and the client with its new secret when it
+ * was rotated
  */
 async function replaceSecret(
   tenantServiceName,
@@ -82,13 +89,11 @@ async function replaceSecret(
   }
 
   onAskingCdp()
-  const { outcome, rotatedClient, otherClientsRotated } = await rotateSecret(
-    tenantServiceName,
-    client
-  )
+  const rotation = await rotateSecret(tenantServiceName, client)
+  const { otherClientsRotated } = rotation
 
-  if (outcome !== RotateOutcome.ROTATED) {
-    return { outcome }
+  if (rotation.outcome !== RotateOutcome.ROTATED) {
+    return { outcome: rotation.outcome }
   }
 
   // The purge checks the names listed above rather than listing again, as
@@ -109,7 +114,7 @@ async function replaceSecret(
     logger.error(`Replacing client ${clientId}: ${replaceOutcome}`)
   }
 
-  return { outcome: replaceOutcome, rotatedClient }
+  return { outcome: replaceOutcome, rotatedClient: rotation.rotatedClient }
 }
 
 export { replaceSecret }

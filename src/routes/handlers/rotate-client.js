@@ -10,11 +10,13 @@ import { AuditAction } from '#/domain/audit-event.js'
 import { known, newestSecretId, secretCount } from '#/domain/audit-details.js'
 import { attachAuditRecord } from '#/routes/handlers/audit.js'
 import {
+  badGateway,
   cdpFailed,
   clientNotFound,
   rotateError,
   OUTCOME_UNKNOWN_MESSAGE
 } from '#/routes/handlers/common.js'
+import { errorMessageOrStringify } from '../../common/helpers/validation.js'
 
 const logger = createLogger()
 
@@ -22,17 +24,17 @@ const logger = createLogger()
  * POST /clients/{tenantServiceName}/{clientId}/rotate: adds a new secret, and
  * returns it, as it's only available now. CDP keeps the existing secret, or
  * removes the oldest if the client already has two
- * @param {import('@hapi/hapi').Request} request - The request
+ * @param {import('#/types.js').AppRequest} request - The request
  * @param {import('@hapi/hapi').ResponseToolkit} h - The response toolkit
  * @returns {Promise<import('@hapi/hapi').ResponseObject | import('@hapi/boom').Boom>} The new credentials, or why there are none
  */
 export async function rotateClientHandler(request, h) {
   try {
-    const {
-      db,
-      auth,
-      params: { tenantServiceName, clientId }
-    } = request
+    const { db, auth } = request
+    const { tenantServiceName, clientId } =
+      /** @type {{ tenantServiceName: string, clientId: string }} */ (
+        request.params
+      )
     const audit = attachAuditRecord(request, AuditAction.SECRET_ADDED, {
       id: clientId
     })
@@ -74,9 +76,14 @@ export async function rotateClientHandler(request, h) {
     })
 
     // Only time the new secret is available, so it must be returned
-    return h.response(toClientCredentialsResponse(rotatedClient))
+    try {
+      return h.response(toClientCredentialsResponse(rotatedClient))
+    } catch (err) {
+      logger.error(errorMessageOrStringify(err))
+      return badGateway(OUTCOME_UNKNOWN_MESSAGE, 'unknown')
+    }
   } catch (err) {
-    logger.error(err.message)
+    logger.error(errorMessageOrStringify(err))
 
     if (err instanceof CdpError) {
       return cdpFailed(
